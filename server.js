@@ -1,18 +1,91 @@
+const fs = require('node:fs');
 const http = require('node:http');
+const path = require('node:path');
+
+const { closeSocketServer, createSocketServer } = require('./src/transport/socketServer');
 
 const PORT_CANDIDATES = [3000, 3001, 3002, 3003];
 const HOST = '0.0.0.0';
+const PUBLIC_DIR = path.join(__dirname, 'public');
+const BOOTSTRAP_MESSAGE = 'Betrayal LAN MVP bootstrap is running.\n';
 
-function createRequestListener() {
+const STATIC_ROUTES = new Map([
+  ['/host', 'host/index.html'],
+  ['/host/', 'host/index.html'],
+  ['/host/app.js', 'host/app.js'],
+  ['/host/styles.css', 'host/styles.css'],
+  ['/player', 'player/index.html'],
+  ['/player/', 'player/index.html'],
+  ['/player/app.js', 'player/app.js'],
+  ['/player/styles.css', 'player/styles.css'],
+]);
+
+const CONTENT_TYPES = {
+  '.css': 'text/css; charset=utf-8',
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+};
+
+function createRequestListener(options = {}) {
+  const { publicDir = PUBLIC_DIR } = options;
+
   return (req, res) => {
-    res.statusCode = 200;
-    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
-    res.end('Betrayal LAN MVP bootstrap is running.\n');
+    if (req.method !== 'GET' && req.method !== 'HEAD') {
+      res.statusCode = 405;
+      res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+      res.end('Method Not Allowed\n');
+      return;
+    }
+
+    const pathname = new URL(req.url, 'http://localhost').pathname;
+
+    if (pathname === '/') {
+      res.statusCode = 200;
+      res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+      res.end(req.method === 'HEAD' ? undefined : BOOTSTRAP_MESSAGE);
+      return;
+    }
+
+    const relativePath = STATIC_ROUTES.get(pathname);
+
+    if (!relativePath) {
+      res.statusCode = 404;
+      res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+      res.end(req.method === 'HEAD' ? undefined : 'Not Found\n');
+      return;
+    }
+
+    const filePath = path.join(publicDir, relativePath);
+    const contentType = CONTENT_TYPES[path.extname(filePath)] || 'application/octet-stream';
+
+    fs.readFile(filePath, (error, contents) => {
+      if (error) {
+        res.statusCode = error.code === 'ENOENT' ? 404 : 500;
+        res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+        res.end(req.method === 'HEAD' ? undefined : 'Unable to load asset\n');
+        return;
+      }
+
+      res.statusCode = 200;
+      res.setHeader('Content-Type', contentType);
+      res.end(req.method === 'HEAD' ? undefined : contents);
+    });
   };
 }
 
-function createServer() {
-  return http.createServer(createRequestListener());
+function createServer(options = {}) {
+  return http.createServer(createRequestListener(options));
+}
+
+function composeServer(options = {}) {
+  const server = createServer(options);
+  const io = createSocketServer(server, options.transport);
+
+  return {
+    server,
+    io,
+    stop: () => stopComposedServer({ server, io }),
+  };
 }
 
 function listenOnPort(server, port, host = HOST) {
@@ -34,21 +107,24 @@ function listenOnPort(server, port, host = HOST) {
 }
 
 async function startServer(options = {}) {
-  const { portCandidates = PORT_CANDIDATES, host = HOST } = options;
+  const {
+    compose = composeServer,
+    host = HOST,
+    portCandidates = PORT_CANDIDATES,
+  } = options;
 
   for (const port of portCandidates) {
-    const server = createServer();
+    const runtime = compose(options);
 
     try {
-      const address = await listenOnPort(server, port, host);
+      const address = await listenOnPort(runtime.server, port, host);
 
       return {
-        server,
+        ...runtime,
         port: address,
-        stop: () => closeServer(server),
       };
     } catch (error) {
-      await closeServer(server).catch(() => {});
+      await runtime.stop().catch(() => {});
 
       if (!isAddressInUseError(error)) {
         throw error;
@@ -61,7 +137,7 @@ async function startServer(options = {}) {
 
 function closeServer(server) {
   return new Promise((resolve, reject) => {
-    if (!server.listening) {
+    if (!server || !server.listening) {
       resolve();
       return;
     }
@@ -75,6 +151,11 @@ function closeServer(server) {
       resolve();
     });
   });
+}
+
+async function stopComposedServer(runtime) {
+  await closeSocketServer(runtime.io);
+  await closeServer(runtime.server);
 }
 
 function isAddressInUseError(error) {
@@ -112,9 +193,13 @@ if (require.main === module) {
 }
 
 module.exports = {
+  BOOTSTRAP_MESSAGE,
   PORT_CANDIDATES,
   closeServer,
+  composeServer,
+  createRequestListener,
   createServer,
   listenOnPort,
   startServer,
+  stopComposedServer,
 };
