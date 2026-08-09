@@ -3,13 +3,13 @@ const test = require('node:test');
 
 const { createReconnectTokenStore } = require('../../src/room/reconnectTokens');
 
-test('重連 token 在五分鐘內有效，逾時後失效', () => {
+test('重連 token 在五分鐘內有效，到五分鐘邊界即失效', () => {
   let now = 1000;
   const tokens = createReconnectTokenStore({ now: () => now, tokenFactory: () => '固定 token' });
   tokens.issue({ seat: 2, characterId: 'jenny-leclerc' });
 
   assert.deepEqual(tokens.resolve('固定 token'), { seat: 2, characterId: 'jenny-leclerc' });
-  now += 5 * 60 * 1000 + 1;
+  now += 5 * 60 * 1000;
   assert.equal(tokens.resolve('固定 token'), null);
 });
 

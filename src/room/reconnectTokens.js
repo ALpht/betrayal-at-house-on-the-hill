@@ -26,7 +26,7 @@ function createReconnectTokenStore(options = {}) {
     }
 
     const entry = entries.get(token);
-    if (!persistent && now() > entry.expiresAt) {
+    if (!persistent && now() >= entry.expiresAt) {
       entries.delete(token);
       return null;
     }

@@ -82,6 +82,23 @@ test('same connection cannot join twice', () => {
   assert.equal(commands.getState().players.length, 1);
 });
 
+test('大廳座位替代後撤銷舊 token，遊戲開始後仍不可冒用', () => {
+  let now = 1000;
+  const commands = createRoomCommands({ now: () => now, randomInt: deterministicRandomInt });
+  commands.createRoom(3);
+  const original = commands.join('原玩家');
+  commands.join('第二位玩家');
+  commands.disconnect('原玩家');
+  now += 5 * 60 * 1000;
+
+  commands.join('替代玩家');
+  commands.join('第三位玩家');
+  assert.equal(commands.getState().started, true);
+
+  commands.disconnect('替代玩家');
+  assert.equal(commands.reconnect(original.token, '冒用舊 token'), null);
+});
+
 test('達到目標人數且所有座位連線時自動開始，開始後只接受原 token 重連', () => {
   const commands = createRoomCommands({ randomInt: deterministicRandomInt });
   commands.createRoom(3);

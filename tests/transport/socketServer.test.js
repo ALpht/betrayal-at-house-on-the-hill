@@ -6,8 +6,8 @@ const { io: createClient } = require('socket.io-client');
 
 const serverModule = require('../../server');
 
-function createStartedRuntime() {
-  const runtime = serverModule.composeServer();
+function createStartedRuntime(options = {}) {
+  const runtime = serverModule.composeServer(options);
 
   return serverModule.listenOnPort(runtime.server, 0)
     .then((port) => ({
@@ -129,6 +129,7 @@ test('host and player page routes return HTML', async () => {
     assert.match(hostResponse.body, /<html/i);
     assert.match(hostResponse.body, /<html lang="zh-TW">/i);
     assert.match(hostResponse.body, /主機控制台/);
+    assert.match(hostResponse.body, /玩家加入網址/);
 
     assert.equal(playerResponse.statusCode, 200);
     assert.match(playerResponse.headers['content-type'], /^text\/html/);
@@ -136,6 +137,37 @@ test('host and player page routes return HTML', async () => {
     assert.match(playerResponse.body, /<html lang="zh-TW">/i);
     assert.match(playerResponse.body, /玩家大廳/);
   } finally {
+    await runtime.stop();
+  }
+});
+
+test('public lobby state builds joinUrl from LAN IPv4 and the actual bound port', async () => {
+  const runtime = await createStartedRuntime({
+    transport: { lanAddress: '192.168.50.24' },
+  });
+  let host;
+
+  try {
+    host = connectClient(runtime.origin);
+    await waitForEnvelope(host, (message) => message.type === 'room:state');
+
+    const createdPromise = waitForEnvelope(
+      host,
+      (message) => message.type === 'room:state' && message.requestId === 'create-with-url',
+    );
+    host.emit('message', {
+      type: 'room:create',
+      requestId: 'create-with-url',
+      payload: { targetPlayerCount: 3 },
+    });
+
+    const created = await createdPromise;
+    assert.equal(
+      created.payload.joinUrl,
+      `http://192.168.50.24:${runtime.port}/player`,
+    );
+  } finally {
+    await closeClient(host);
     await runtime.stop();
   }
 });
