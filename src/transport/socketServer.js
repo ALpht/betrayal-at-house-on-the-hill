@@ -6,6 +6,7 @@ const {
   ROOM_STATE,
   createEnvelope,
 } = require('./messageTypes');
+const { RoomCommandError, createRoomCommands } = require('../room/roomCommands');
 
 function createInitialRoomState() {
   return {
@@ -19,22 +20,86 @@ function createSocketServer(httpServer) {
   const io = new Server(httpServer, {
     serveClient: true,
   });
+  const roomCommands = createRoomCommands();
 
-  io.on('connection', (socket) => {
-    socket.emit(MESSAGE_EVENT, createEnvelope(ROOM_STATE, null, createInitialRoomState()));
+  function emitPublicRoomState(requestId = null) {
+    const payload = roomCommands.getState ? roomCommands.getPublicState() : createInitialRoomState();
+    io.emit(MESSAGE_EVENT, createEnvelope(ROOM_STATE, requestId, payload));
+  }
 
-    socket.on(MESSAGE_EVENT, (envelope) => {
-      const requestId = envelope && Object.prototype.hasOwnProperty.call(envelope, 'requestId')
-        ? envelope.requestId
-        : null;
+  function emitRejected(socket, requestId, type, error) {
+    const payload = error instanceof RoomCommandError
+      ? { code: error.code, message: error.message }
+      : { code: 'invalid-command', message: '無法處理此操作。' };
+    if (!(error instanceof RoomCommandError)) {
+      payload.rejectedType = type;
+    }
+    socket.emit(MESSAGE_EVENT, createEnvelope(ERROR_REJECTED, requestId, payload));
+  }
+
+  function handleCommand(socket, envelope) {
+    const requestId = envelope && Object.prototype.hasOwnProperty.call(envelope, 'requestId')
+      ? envelope.requestId
+      : null;
+    const payload = envelope && envelope.payload && typeof envelope.payload === 'object'
+      ? envelope.payload
+      : {};
+
+    try {
+      if (envelope && envelope.type === 'room:create') {
+        const state = roomCommands.createRoom(payload.targetPlayerCount);
+        io.emit(MESSAGE_EVENT, createEnvelope(ROOM_STATE, requestId, state));
+        return;
+      }
+
+      if (envelope && envelope.type === 'room:join') {
+        const identity = roomCommands.join(socket.id);
+        socket.emit(MESSAGE_EVENT, createEnvelope('player:identity', requestId, identity));
+        emitPublicRoomState();
+        return;
+      }
+
+      if (envelope && envelope.type === 'room:reconnect') {
+        const identity = roomCommands.reconnect(payload.token, socket.id);
+        if (!identity) {
+          throw new RoomCommandError('invalid-reconnect-token', '重連資訊無效或已逾時。');
+        }
+        socket.emit(MESSAGE_EVENT, createEnvelope('player:identity', requestId, identity));
+        emitPublicRoomState();
+        return;
+      }
+
       const rejectedType = envelope && Object.prototype.hasOwnProperty.call(envelope, 'type')
         ? envelope.type
         : null;
-
       socket.emit(MESSAGE_EVENT, createEnvelope(ERROR_REJECTED, requestId, {
         code: 'unknown-command',
         rejectedType,
       }));
+    } catch (error) {
+      emitRejected(socket, requestId, envelope && envelope.type, error);
+    }
+  }
+
+  io.on('connection', (socket) => {
+    const state = roomCommands.getState ? (() => {
+      try {
+        return roomCommands.getPublicState();
+      } catch (error) {
+        return createInitialRoomState();
+      }
+    })() : createInitialRoomState();
+    socket.emit(MESSAGE_EVENT, createEnvelope(ROOM_STATE, null, state));
+
+    socket.on(MESSAGE_EVENT, (envelope) => handleCommand(socket, envelope));
+    socket.on('disconnect', () => {
+      try {
+        if (roomCommands.disconnect(socket.id)) {
+          emitPublicRoomState();
+        }
+      } catch (error) {
+        // 未建立房間時，斷線不需要額外處理。
+      }
     });
   });
 

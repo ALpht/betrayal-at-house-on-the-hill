@@ -199,3 +199,159 @@ test('unknown commands receive a targeted rejection envelope', async () => {
     await runtime.stop();
   }
 });
+
+test('host can create one room and invalid room commands are rejected', async () => {
+  const runtime = await createStartedRuntime();
+  let host;
+
+  try {
+    host = connectClient(runtime.origin);
+    await waitForEnvelope(host, (message) => message.type === 'room:state');
+
+    const invalidCountPromise = waitForEnvelope(host, (message) => message.type === 'error:rejected');
+    host.emit('message', {
+      type: 'room:create',
+      requestId: 'create-invalid',
+      payload: { targetPlayerCount: 2 },
+    });
+    const invalidCount = await invalidCountPromise;
+    assert.equal(invalidCount.requestId, 'create-invalid');
+    assert.deepEqual(invalidCount.payload, {
+      code: 'invalid-player-count',
+      message: '遊玩人數必須是 3 至 6 人。',
+    });
+
+    const createdPromise = waitForEnvelope(host, (message) => message.type === 'room:state');
+    host.emit('message', {
+      type: 'room:create',
+      requestId: 'create-valid',
+      payload: { targetPlayerCount: 3 },
+    });
+    const created = await createdPromise;
+    assert.equal(created.requestId, 'create-valid');
+    assert.deepEqual(created.payload, {
+      roomCode: 'LAN',
+      targetPlayerCount: 3,
+      started: false,
+      players: [],
+    });
+
+    const duplicatePromise = waitForEnvelope(host, (message) => message.type === 'error:rejected');
+    host.emit('message', {
+      type: 'room:create',
+      requestId: 'create-duplicate',
+      payload: { targetPlayerCount: 3 },
+    });
+    const duplicate = await duplicatePromise;
+    assert.equal(duplicate.requestId, 'create-duplicate');
+    assert.deepEqual(duplicate.payload, {
+      code: 'room-already-created',
+      message: '房間已建立。',
+    });
+  } finally {
+    await closeClient(host);
+    await runtime.stop();
+  }
+});
+
+test('joining returns private identity and broadcasts token-free lobby state', async () => {
+  const runtime = await createStartedRuntime();
+  let first;
+  let second;
+
+  try {
+    first = connectClient(runtime.origin);
+    second = connectClient(runtime.origin);
+    await Promise.all([
+      waitForEnvelope(first, (message) => message.type === 'room:state'),
+      waitForEnvelope(second, (message) => message.type === 'room:state'),
+    ]);
+
+    first.emit('message', {
+      type: 'room:create',
+      requestId: 'create',
+      payload: { targetPlayerCount: 3 },
+    });
+    await Promise.all([
+      waitForEnvelope(first, (message) => message.type === 'room:state' && message.requestId === 'create'),
+      waitForEnvelope(second, (message) => message.type === 'room:state' && message.requestId === 'create'),
+    ]);
+
+    const firstPrivatePromise = waitForEnvelope(first, (message) => message.type === 'player:identity');
+    const firstPublicPromise = waitForEnvelope(second, (message) => message.type === 'room:state' && message.payload.players.length === 1);
+    first.emit('message', {
+      type: 'room:join',
+      requestId: 'join-first',
+      payload: {},
+    });
+    const firstPrivate = await firstPrivatePromise;
+    const firstPublic = await firstPublicPromise;
+    assert.equal(firstPrivate.requestId, 'join-first');
+    assert.equal(typeof firstPrivate.payload.token, 'string');
+    assert.equal(firstPrivate.payload.player.playerNumber, 1);
+    assert.equal(Object.prototype.hasOwnProperty.call(firstPublic.payload.players[0], 'token'), false);
+    assert.equal(JSON.stringify(firstPublic.payload).includes(firstPrivate.payload.token), false);
+
+    const secondPrivatePromise = waitForEnvelope(second, (message) => message.type === 'player:identity');
+    const publicStatePromises = [
+      waitForEnvelope(first, (message) => message.type === 'room:state' && message.payload.players.length === 2),
+      waitForEnvelope(second, (message) => message.type === 'room:state' && message.payload.players.length === 2),
+    ];
+    second.emit('message', {
+      type: 'room:join',
+      requestId: 'join-second',
+      payload: {},
+    });
+    const secondPrivate = await secondPrivatePromise;
+    await Promise.all(publicStatePromises);
+    assert.equal(secondPrivate.requestId, 'join-second');
+    assert.notEqual(secondPrivate.payload.token, firstPrivate.payload.token);
+    await waitForNoEnvelope(first, (message) => message.type === 'player:identity' && message.requestId === 'join-second');
+  } finally {
+    await Promise.all([closeClient(first), closeClient(second)]);
+    await runtime.stop();
+  }
+});
+
+test('disconnect marks the player and reconnect returns private identity to the new socket', async () => {
+  const runtime = await createStartedRuntime();
+  let player;
+  let replacement;
+
+  try {
+    player = connectClient(runtime.origin);
+    await waitForEnvelope(player, (message) => message.type === 'room:state');
+    player.emit('message', {
+      type: 'room:create',
+      requestId: 'create',
+      payload: { targetPlayerCount: 3 },
+    });
+    await waitForEnvelope(player, (message) => message.type === 'room:state' && message.requestId === 'create');
+
+    const identityPromise = waitForEnvelope(player, (message) => message.type === 'player:identity');
+    player.emit('message', { type: 'room:join', requestId: 'join', payload: {} });
+    const identity = await identityPromise;
+    const token = identity.payload.token;
+    await closeClient(player);
+
+    replacement = connectClient(runtime.origin);
+    await waitForEnvelope(replacement, (message) => message.type === 'room:state');
+    const reconnectedPromise = waitForEnvelope(replacement, (message) => message.type === 'player:identity');
+    const publicStatePromise = waitForEnvelope(replacement, (message) => message.type === 'room:state' && message.payload.players[0]?.connected === true);
+    replacement.emit('message', {
+      type: 'room:reconnect',
+      requestId: 'reconnect',
+      payload: { token },
+    });
+    const reconnected = await reconnectedPromise;
+    await publicStatePromise;
+    assert.equal(reconnected.requestId, 'reconnect');
+    assert.equal(reconnected.payload.player.playerNumber, 1);
+    assert.equal(reconnected.payload.token, undefined);
+    assert.equal(reconnected.payload.player.characterId, identity.payload.player.characterId);
+  } finally {
+    await closeClient(player);
+    await closeClient(replacement);
+    await runtime.stop();
+  }
+});
