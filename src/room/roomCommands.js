@@ -59,6 +59,9 @@ function createRoomCommands(options = {}) {
   function join(connectionId) {
     requireRoom();
     expireLobbySeats();
+    if (state.players.some((player) => player.connected && player.connectionId === connectionId)) {
+      throw new RoomCommandError('already-joined', '此連線已加入房間。');
+    }
     if (state.started) {
       throw new RoomCommandError('game-already-started', '遊戲已開始，不接受新玩家。');
     }
@@ -76,6 +79,7 @@ function createRoomCommands(options = {}) {
 
     const player = openSeat || assignNextSeat(connectionId, state.characterQueue[state.players.length]);
     if (openSeat) {
+      tokenStore.revoke(openSeat.token);
       player.connected = true;
       player.connectionId = connectionId;
       player.replacementAvailable = false;
@@ -110,7 +114,7 @@ function createRoomCommands(options = {}) {
       return;
     }
     for (const player of state.players) {
-      if (!player.connected && !player.replacementAvailable && now() > player.replacementExpiresAt) {
+      if (!player.connected && !player.replacementAvailable && now() >= player.replacementExpiresAt) {
         player.replacementAvailable = true;
       }
     }
@@ -126,7 +130,7 @@ function createRoomCommands(options = {}) {
     if (!player || player.characterId !== identity.characterId || player.connected) {
       return null;
     }
-    if (!state.started && player.replacementExpiresAt && now() > player.replacementExpiresAt) {
+    if (!state.started && player.replacementExpiresAt && now() >= player.replacementExpiresAt) {
       tokenStore.revoke(token);
       return null;
     }

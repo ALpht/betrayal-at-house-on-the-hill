@@ -229,12 +229,11 @@ test('host can create one room and invalid room commands are rejected', async ()
     });
     const created = await createdPromise;
     assert.equal(created.requestId, 'create-valid');
-    assert.deepEqual(created.payload, {
-      roomCode: 'LAN',
-      targetPlayerCount: 3,
-      started: false,
-      players: [],
-    });
+    assert.equal(created.payload.roomCode, 'LAN');
+    assert.equal(created.payload.targetPlayerCount, 3);
+    assert.equal(created.payload.started, false);
+    assert.deepEqual(created.payload.players, []);
+    assert.match(created.payload.joinUrl, /^http:\/\/[^:]+:\d+\/player$/);
 
     const duplicatePromise = waitForEnvelope(host, (message) => message.type === 'error:rejected');
     host.emit('message', {

@@ -61,12 +61,25 @@ test('大廳斷線保留五分鐘，逾時後新玩家可接替原座位與角�
     return true;
   });
 
-  now += 5 * 60 * 1000 + 1;
+  now += 5 * 60 * 1000;
   const replacement = commands.join('連線新玩家');
   assert.equal(replacement.player.seat, original.player.seat);
   assert.equal(replacement.player.characterId, original.player.characterId);
   assert.notEqual(replacement.token, original.token);
   assert.equal(commands.reconnect(original.token, '舊連線'), null);
+});
+
+test('same connection cannot join twice', () => {
+  const commands = createRoomCommands({ randomInt: deterministicRandomInt });
+  commands.createRoom(3);
+  commands.join('same-connection');
+
+  assert.throws(() => commands.join('same-connection'), (error) => {
+    assert.equal(error.code, 'already-joined');
+    return true;
+  });
+
+  assert.equal(commands.getState().players.length, 1);
 });
 
 test('達到目標人數且所有座位連線時自動開始，開始後只接受原 token 重連', () => {

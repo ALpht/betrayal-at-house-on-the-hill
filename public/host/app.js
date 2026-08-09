@@ -1,6 +1,7 @@
 (function bootstrapHostPage() {
   const status = document.querySelector('[data-status]');
   const state = document.querySelector('[data-state]');
+  const joinUrl = document.querySelector('[data-join-url]');
   const roleLabel = document.body.dataset.role === 'host' ? '主機頁面' : '頁面';
 
   function updateStatus(message) {
@@ -9,6 +10,11 @@
 
   function updateState(value) {
     state.textContent = JSON.stringify(value, null, 2);
+    if (joinUrl && value && Object.prototype.hasOwnProperty.call(value, 'joinUrl')) {
+      joinUrl.textContent = value.joinUrl
+        ? `玩家加入網址：${value.joinUrl}`
+        : '玩家加入網址：找不到區域網路 IPv4 位址';
+    }
   }
 
   updateStatus(`正在將${roleLabel}連線到房間傳輸層…`);

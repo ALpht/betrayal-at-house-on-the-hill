@@ -7,6 +7,8 @@ const {
   createEnvelope,
 } = require('./messageTypes');
 const { RoomCommandError, createRoomCommands } = require('../room/roomCommands');
+const { findLanIPv4 } = require('../network/lanAddress');
+const { createPlayerJoinUrl } = require('../network/qrJoinUrl');
 
 function createInitialRoomState() {
   return {
@@ -16,14 +18,29 @@ function createInitialRoomState() {
   };
 }
 
-function createSocketServer(httpServer) {
+function createSocketServer(httpServer, options = {}) {
   const io = new Server(httpServer, {
     serveClient: true,
   });
   const roomCommands = createRoomCommands();
 
+  function getJoinUrl() {
+    const address = options.lanAddress || findLanIPv4(options.networkInterfaces);
+    const boundAddress = httpServer.address();
+    const port = boundAddress && typeof boundAddress === 'object' ? boundAddress.port : null;
+
+    if (!address || !port) {
+      return null;
+    }
+
+    return createPlayerJoinUrl({ address, port });
+  }
+
   function emitPublicRoomState(requestId = null) {
     const payload = roomCommands.getState ? roomCommands.getPublicState() : createInitialRoomState();
+    if (payload.roomCode) {
+      payload.joinUrl = getJoinUrl();
+    }
     io.emit(MESSAGE_EVENT, createEnvelope(ROOM_STATE, requestId, payload));
   }
 
@@ -48,6 +65,7 @@ function createSocketServer(httpServer) {
     try {
       if (envelope && envelope.type === 'room:create') {
         const state = roomCommands.createRoom(payload.targetPlayerCount);
+        state.joinUrl = getJoinUrl();
         io.emit(MESSAGE_EVENT, createEnvelope(ROOM_STATE, requestId, state));
         return;
       }
