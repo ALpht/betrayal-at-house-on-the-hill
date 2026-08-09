@@ -1,7 +1,7 @@
 (function bootstrapPlayerPage() {
   const status = document.querySelector('[data-status]');
   const state = document.querySelector('[data-state]');
-  const role = document.body.dataset.role || 'player';
+  const roleLabel = document.body.dataset.role === 'player' ? '玩家頁面' : '頁面';
 
   function updateStatus(message) {
     status.textContent = message;
@@ -11,26 +11,26 @@
     state.textContent = JSON.stringify(value, null, 2);
   }
 
-  updateStatus(`Connecting ${role} page to the room transport…`);
+  updateStatus(`正在將${roleLabel}連線到房間傳輸層…`);
 
   const socket = io();
 
   socket.on('connect', () => {
-    updateStatus(`${role} page connected to ${socket.nsp}.`);
+    updateStatus(`${roleLabel}已連線到 ${socket.nsp}。`);
   });
 
   socket.on('disconnect', () => {
-    updateStatus(`${role} page disconnected from the room transport.`);
+    updateStatus(`${roleLabel}已中斷與房間傳輸層的連線。`);
   });
 
   socket.on('message', (envelope) => {
     if (envelope.type === 'room:state') {
-      updateStatus(`${role} page synced with the shared room state.`);
+      updateStatus(`${roleLabel}已同步共享房間狀態。`);
       updateState(envelope.payload);
       return;
     }
 
-    updateStatus(`${role} page received ${envelope.type}.`);
+    updateStatus(`${roleLabel}收到 ${envelope.type} 訊息。`);
     updateState(envelope);
   });
 }());

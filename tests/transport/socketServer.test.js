@@ -127,10 +127,14 @@ test('host and player page routes return HTML', async () => {
     assert.equal(hostResponse.statusCode, 200);
     assert.match(hostResponse.headers['content-type'], /^text\/html/);
     assert.match(hostResponse.body, /<html/i);
+    assert.match(hostResponse.body, /<html lang="zh-TW">/i);
+    assert.match(hostResponse.body, /主機控制台/);
 
     assert.equal(playerResponse.statusCode, 200);
     assert.match(playerResponse.headers['content-type'], /^text\/html/);
     assert.match(playerResponse.body, /<html/i);
+    assert.match(playerResponse.body, /<html lang="zh-TW">/i);
+    assert.match(playerResponse.body, /玩家大廳/);
   } finally {
     await runtime.stop();
   }
