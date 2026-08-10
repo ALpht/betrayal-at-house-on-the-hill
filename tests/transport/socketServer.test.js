@@ -521,6 +521,41 @@ test('started game initializes the entrance map and player movement snapshot', a
   }
 });
 
+test('player can explore the first legal room through the Socket.IO command flow', async () => {
+  const runtime = await createStartedRuntime();
+  let game;
+
+  try {
+    game = await createStartedGame(runtime);
+    const publicPromise = waitForEnvelope(
+      game.host,
+      (message) => message.type === 'game:state:public' && message.requestId === 'explore-room',
+    );
+    const privatePromise = waitForEnvelope(
+      game.players[0],
+      (message) => message.type === 'game:state:private' && message.requestId === 'explore-room',
+    );
+    game.players[0].emit('message', {
+      type: 'game:command',
+      requestId: 'explore-room',
+      payload: {
+        type: 'move:explore',
+        baseRevision: 0,
+        payload: { position: { x: 0, y: -1 }, rotation: 0 },
+      },
+    });
+
+    const publicSnapshot = await publicPromise;
+    const privateSnapshot = await privatePromise;
+    assert.equal(publicSnapshot.payload.map.tiles.at(-1).id, 'hallway');
+    assert.equal(privateSnapshot.payload.private.movement.location, 'hallway');
+    assert.equal(JSON.stringify(publicSnapshot.payload).includes('roomDeck'), false);
+  } finally {
+    await Promise.all(game ? game.sockets.map(closeClient) : []);
+    await runtime.stop();
+  }
+});
+
 test('wrong player socket cannot impersonate the active player and rejection does not mutate game state', async () => {
   const runtime = await createStartedRuntime();
   let game;

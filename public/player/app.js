@@ -39,6 +39,11 @@
       if (data.canRegret) {
         moveButtons.push('<button type="button" data-command="move:regret">退回起點</button>');
       }
+      (data.explorationPlacements || []).forEach((placement) => {
+        moveButtons.push(
+          `<button type="button" data-command="move:explore" data-x="${placement.position.x}" data-y="${placement.position.y}" data-rotation="${placement.rotation}">探索（${placement.position.x}, ${placement.position.y}）</button>`,
+        );
+      });
       actions.innerHTML = moveButtons.join('');
     }
   }
@@ -56,10 +61,17 @@
       }
       const payload = commandType === 'move:step'
         ? { tileId: target.dataset.tileId }
-        : {};
+        : commandType === 'move:explore'
+          ? {
+            position: { x: Number(target.dataset.x), y: Number(target.dataset.y) },
+            rotation: Number(target.dataset.rotation),
+          }
+          : {};
       const requestId = commandType === 'move:step'
         ? `move-step-${target.dataset.tileId}`
-        : commandType.replace(':', '-');
+        : commandType === 'move:explore'
+          ? `move-explore-${target.dataset.x}-${target.dataset.y}-${target.dataset.rotation}`
+          : commandType.replace(':', '-');
       socket.emit('message', {
         type: 'game:command',
         requestId,

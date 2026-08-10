@@ -7,6 +7,9 @@ const {
 } = require('../../src/game/gameState');
 const { createPublicSnapshot } = require('../../src/game/publicSnapshot');
 const { createPrivateSnapshot } = require('../../src/game/privateSnapshot');
+const { ROOM_DEFINITIONS } = require('../../src/data/rooms');
+const { createMapState } = require('../../src/game/mapState');
+const { placeRoom } = require('../../src/game/roomPlacement');
 
 function createFixture() {
   const state = createGameState({
@@ -119,6 +122,7 @@ test('createPrivateSnapshot isolates player secrets and host receives none', () 
       reachableMoves: [{ tileId: 'hall', cost: 1, stopReason: null }],
       canConfirm: false,
       canRegret: false,
+      explorationPlacements: [],
     },
   });
   assert.equal(JSON.stringify(playerSnapshot).includes('other-card-secret'), false);
@@ -143,6 +147,22 @@ test('private movement snapshot exposes pending choices only to the requesting p
   assert.equal(snapshot.private.movement.canConfirm, true);
   assert.equal(snapshot.private.movement.canRegret, true);
   assert.equal(JSON.stringify(createPrivateSnapshot(state, { role: 'player', playerNumber: 2 })).includes('canRegret'), true);
+});
+
+test('private movement snapshot exposes anonymous legal room placements without deck IDs', () => {
+  const state = createFixture();
+  const entrance = ROOM_DEFINITIONS.find((room) => room.id === 'entrance');
+  state.map = placeRoom(
+    createMapState(['hallway']),
+    entrance,
+    { position: { x: 0, y: 0 }, rotation: 0 },
+  );
+  state.map.playerPositions = { 1: 'entrance', 2: 'entrance' };
+  const snapshot = createPrivateSnapshot(state, { role: 'player', playerNumber: 1 });
+
+  assert.ok(snapshot.private.movement.explorationPlacements.length > 0);
+  assert.equal(JSON.stringify(snapshot.private.movement.explorationPlacements).includes('hallway'), false);
+  assert.equal(JSON.stringify(snapshot).includes('roomDeck'), false);
 });
 
 test('createPrivateSnapshot rejects unknown players and redacts tokens', () => {

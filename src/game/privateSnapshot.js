@@ -1,6 +1,8 @@
 const { cloneGameState } = require('./gameState');
 const { createPublicSnapshot } = require('./publicSnapshot');
 const { getPlayerPosition, getReachableMoves } = require('./movement');
+const { ROOM_DEFINITIONS } = require('../data/rooms');
+const { getFirstLegalRoomPlacements } = require('./roomPlacement');
 
 function stripSecrets(value) {
   if (Array.isArray(value)) {
@@ -49,6 +51,10 @@ function createPrivateSnapshot(state, viewer = {}) {
       canConfirm: source.turn.pendingMove?.playerNumber === player.playerNumber,
       canRegret: source.turn.pendingMove?.playerNumber === player.playerNumber
         && source.turn.pendingMove.immediateStop !== true,
+      explorationPlacements: source.turn.pendingMove?.playerNumber === player.playerNumber
+        || source.turn.movementRemaining <= 0
+        ? []
+        : getFirstLegalRoomPlacements(source.map, ROOM_DEFINITIONS),
     },
   };
   return snapshot;

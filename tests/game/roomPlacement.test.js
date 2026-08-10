@@ -10,6 +10,7 @@ const {
 } = require('../../src/game/mapState');
 const {
   drawFirstLegalRoom,
+  getFirstLegalRoomPlacements,
   getLegalPlacements,
   placeRoom,
   rotateSide,
@@ -122,4 +123,18 @@ test('special stair connections create cross-floor movement links', () => {
   assert.ok(galleryPlacement);
   const withGallery = placeRoom(withStairs, gallery, galleryPlacement);
   assert.ok(withGallery.connections.some((connection) => connection.type === 'stairs'));
+});
+
+test('first legal room options omit the room ID while preserving placement intent', () => {
+  const entrance = ROOM_DEFINITIONS.find((room) => room.id === 'entrance');
+  const map = placeRoom(
+    createMapState(['gallery', 'hallway']),
+    entrance,
+    { position: { x: 0, y: 0 }, rotation: 0 },
+  );
+  const options = getFirstLegalRoomPlacements(map, ROOM_DEFINITIONS);
+
+  assert.ok(options.length > 0);
+  assert.deepEqual(Object.keys(options[0]).sort(), ['position', 'rotation']);
+  assert.equal(JSON.stringify(options).includes('hallway'), false);
 });

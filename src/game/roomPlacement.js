@@ -151,6 +151,29 @@ function placeRoom(map, room, placement) {
   return next;
 }
 
+function getFirstLegalRoomPlacements(map, definitions) {
+  const byId = new Map(definitions.map((room) => [room.id, room]));
+  const inspected = cloneMapState(map);
+  if (!Array.isArray(inspected.roomDeck)) {
+    inspected.roomDeck = [];
+  }
+  while (inspected.roomDeck.length > 0) {
+    const roomId = inspected.roomDeck.shift();
+    const room = byId.get(roomId);
+    if (!room) {
+      continue;
+    }
+    const placements = getLegalPlacements(inspected, room);
+    if (placements.length > 0) {
+      return placements.map((placement) => ({
+        position: { ...placement.position },
+        rotation: placement.rotation,
+      }));
+    }
+  }
+  return [];
+}
+
 function drawFirstLegalRoom(map, definitions, requestedPlacement = null) {
   const byId = new Map(definitions.map((room) => [room.id, room]));
   let inspected = cloneMapState(map);
@@ -192,6 +215,7 @@ function drawFirstLegalRoom(map, definitions, requestedPlacement = null) {
 
 module.exports = {
   drawFirstLegalRoom,
+  getFirstLegalRoomPlacements,
   getLegalPlacements,
   placeRoom,
   rotateSide,
