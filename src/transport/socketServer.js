@@ -14,6 +14,9 @@ const { createGameState } = require('../game/gameState');
 const { createCommandRouter } = require('../game/commandRouter');
 const { createPublicSnapshot } = require('../game/publicSnapshot');
 const { createPrivateSnapshot } = require('../game/privateSnapshot');
+const { ROOM_DEFINITIONS } = require('../data/rooms');
+const { createMapState } = require('../game/mapState');
+const { placeRoom } = require('../game/roomPlacement');
 
 function createInitialRoomState() {
   return {
@@ -38,9 +41,16 @@ function createSocketServer(httpServer, options = {}) {
     }
 
     gameState = createGameState({ room, players: room.players });
+    const entrance = ROOM_DEFINITIONS.find((definition) => definition.id === 'entrance');
+    const map = createMapState(['gallery', 'hallway', 'staircase', 'basement']);
+    gameState.map = placeRoom(map, entrance, { position: { x: 0, y: 0 }, rotation: 0 });
+    gameState.map.playerPositions = Object.fromEntries(
+      room.players.map((player) => [player.playerNumber, 'entrance']),
+    );
     gameState.turn.order = room.players.map((player) => player.playerNumber);
     gameState.turn.activePlayerNumber = gameState.turn.order[0] || null;
     gameState.turn.phase = GAME_PHASES.EXPLORATION;
+    gameState.turn.movementRemaining = 3;
     gameRouter = createCommandRouter({
       getState: () => gameState,
       commit: (nextState) => { gameState = nextState; },

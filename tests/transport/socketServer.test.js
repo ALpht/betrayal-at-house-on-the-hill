@@ -490,6 +490,37 @@ test('game command uses socket identity and splits public and private snapshots'
   }
 });
 
+test('started game initializes the entrance map and player movement snapshot', async () => {
+  const runtime = await createStartedRuntime();
+  let game;
+
+  try {
+    game = await createStartedGame(runtime);
+    const publicPromise = waitForEnvelope(
+      game.host,
+      (message) => message.type === 'game:state:public' && message.requestId === 'initial-map',
+    );
+    const privatePromise = waitForEnvelope(
+      game.players[0],
+      (message) => message.type === 'game:state:private' && message.requestId === 'initial-map',
+    );
+    game.players[0].emit('message', {
+      type: 'game:command',
+      requestId: 'initial-map',
+      payload: { type: 'turn:pass', baseRevision: 0, payload: {} },
+    });
+
+    const publicSnapshot = await publicPromise;
+    const privateSnapshot = await privatePromise;
+    assert.equal(publicSnapshot.payload.map.tiles[0].id, 'entrance');
+    assert.equal(publicSnapshot.payload.players[0].location, 'entrance');
+    assert.equal(privateSnapshot.payload.private.movement.location, 'entrance');
+  } finally {
+    await Promise.all(game ? game.sockets.map(closeClient) : []);
+    await runtime.stop();
+  }
+});
+
 test('wrong player socket cannot impersonate the active player and rejection does not mutate game state', async () => {
   const runtime = await createStartedRuntime();
   let game;
