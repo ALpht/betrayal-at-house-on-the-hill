@@ -1,5 +1,6 @@
 const { cloneGameState } = require('./gameState');
 const { createPublicSnapshot } = require('./publicSnapshot');
+const { getPlayerPosition, getReachableMoves } = require('./movement');
 
 function stripSecrets(value) {
   if (Array.isArray(value)) {
@@ -40,6 +41,15 @@ function createPrivateSnapshot(state, viewer = {}) {
     playerNumber: player.playerNumber,
     data: stripSecrets(player.private || {}),
     haunt: stripSecrets(source.haunt.privateByPlayerNumber?.[player.playerNumber] || null),
+    movement: {
+      location: source.turn.pendingMove?.playerNumber === player.playerNumber
+        ? source.turn.pendingMove.currentTileId
+        : getPlayerPosition(source, player.playerNumber),
+      reachableMoves: getReachableMoves(source, player.playerNumber),
+      canConfirm: source.turn.pendingMove?.playerNumber === player.playerNumber,
+      canRegret: source.turn.pendingMove?.playerNumber === player.playerNumber
+        && source.turn.pendingMove.immediateStop !== true,
+    },
   };
   return snapshot;
 }

@@ -22,7 +22,15 @@ function publicTurn(turn) {
 function publicMap(map) {
   return {
     tiles: Array.isArray(map?.tiles)
-      ? map.tiles.map((tile) => pick(tile, ['id', 'floor', 'rotation', 'position']))
+      ? map.tiles.map((tile) => pick(tile, [
+        'id',
+        'floor',
+        'icons',
+        'doors',
+        'specialConnections',
+        'rotation',
+        'position',
+      ]))
       : [],
     connections: Array.isArray(map?.connections)
       ? map.connections.map((connection) => pick(connection, ['from', 'to', 'type']))
@@ -55,6 +63,7 @@ function createPublicSnapshot(state) {
       seat: player.seat,
       playerNumber: player.playerNumber,
       characterId: player.characterId,
+      location: source.map.playerPositions?.[player.playerNumber] || null,
       connected: player.connected,
       controlState: player.controlState,
     })),

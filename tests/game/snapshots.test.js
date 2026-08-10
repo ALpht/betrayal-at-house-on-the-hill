@@ -29,11 +29,13 @@ function createFixture() {
     phase: 'EXPLORATION',
     movementRemaining: 3,
     pendingInteraction: null,
+    pendingMove: null,
   };
   state.map = {
-    tiles: [{ id: 'entrance', floor: 'ground' }],
+    tiles: [{ id: 'entrance', floor: 'ground', icons: ['entrance'], doors: [] }],
     connections: [{ from: 'entrance', to: 'hall' }],
     explored: ['entrance'],
+    playerPositions: { 1: 'entrance', 2: 'entrance' },
   };
   state.decks = {
     room: ['room-1', 'room-2'],
@@ -70,10 +72,12 @@ test('createPublicSnapshot hides private data and unrevealed traitor', () => {
     seat: 0,
     playerNumber: 1,
     characterId: 'madeline',
+    location: 'entrance',
     connected: true,
     controlState: 'uncontrolled',
   });
   assert.equal(snapshot.players[0].private, undefined);
+  assert.equal(snapshot.players[0].location, 'entrance');
   assert.equal(snapshot.haunt.traitorPlayerNumber, undefined);
   assert.equal(snapshot.haunt.privateByPlayerNumber, undefined);
   assert.deepEqual(snapshot.decks, {
@@ -81,6 +85,12 @@ test('createPublicSnapshot hides private data and unrevealed traitor', () => {
     event: { remaining: 1 },
     item: { remaining: 0 },
     omen: { remaining: 3 },
+  });
+  assert.deepEqual(snapshot.map.tiles[0], {
+    id: 'entrance',
+    floor: 'ground',
+    icons: ['entrance'],
+    doors: [],
   });
   assert.equal(snapshot.revision, 7);
   assert.deepEqual(snapshot.latestPublicLog, state.latestPublicLog);
@@ -104,10 +114,35 @@ test('createPrivateSnapshot isolates player secrets and host receives none', () 
     playerNumber: 1,
     data: state.players[0].private,
     haunt: state.haunt.privateByPlayerNumber[1],
+    movement: {
+      location: 'entrance',
+      reachableMoves: [{ tileId: 'hall', cost: 1, stopReason: null }],
+      canConfirm: false,
+      canRegret: false,
+    },
   });
   assert.equal(JSON.stringify(playerSnapshot).includes('other-card-secret'), false);
   assert.equal(hostSnapshot.private, undefined);
   assert.equal(JSON.stringify(hostSnapshot).includes('secret-objective'), false);
+});
+
+test('private movement snapshot exposes pending choices only to the requesting player', () => {
+  const state = createFixture();
+  state.turn.pendingMove = {
+    playerNumber: 1,
+    startTileId: 'entrance',
+    currentTileId: 'entrance',
+    path: ['entrance'],
+    movementSpent: 0,
+    immediateStop: false,
+  };
+
+  const snapshot = createPrivateSnapshot(state, { role: 'player', playerNumber: 1 });
+
+  assert.equal(snapshot.private.movement.location, 'entrance');
+  assert.equal(snapshot.private.movement.canConfirm, true);
+  assert.equal(snapshot.private.movement.canRegret, true);
+  assert.equal(JSON.stringify(createPrivateSnapshot(state, { role: 'player', playerNumber: 2 })).includes('canRegret'), true);
 });
 
 test('createPrivateSnapshot rejects unknown players and redacts tokens', () => {
