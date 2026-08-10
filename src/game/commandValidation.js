@@ -1,4 +1,5 @@
 const { GAME_PHASES } = require('./gamePhase');
+const { getReachableMoves } = require('./movement');
 
 const TURN_PHASES = new Set([
   GAME_PHASES.EXPLORATION,
@@ -39,6 +40,36 @@ function validateCommand(state, command, actor = {}) {
 
   if (!isHostCommand && state.pause.active) {
     return error('paused-game', '遊戲目前已暫停。');
+  }
+
+  if (command.type === 'move:step' || command.type === 'move:confirm' || command.type === 'move:regret') {
+    if (state.turn.phase !== GAME_PHASES.EXPLORATION) {
+      return error('invalid-phase', '移動只能在探索階段進行');
+    }
+    if (actor.playerNumber !== state.turn.activePlayerNumber) {
+      return error('not-active-player', '只有目前玩家可以移動');
+    }
+
+    if (command.type === 'move:step') {
+      const targetTileId = command.payload && command.payload.tileId;
+      const reachable = getReachableMoves(state, actor.playerNumber);
+      if (state.turn.movementRemaining <= 0) {
+        return error('movement-exhausted', 'No movement remains');
+      }
+      if (!reachable.some((move) => move.tileId === targetTileId)) {
+        return error('illegal-move', 'Target tile is not reachable');
+      }
+      return { valid: true, command };
+    }
+
+    const pending = state.turn.pendingMove;
+    if (!pending || pending.playerNumber !== actor.playerNumber) {
+      return error('no-pending-move', 'No pending move belongs to this player');
+    }
+    if (command.type === 'move:regret' && pending.immediateStop) {
+      return error('move-must-confirm', 'Immediate-stop movement must be confirmed');
+    }
+    return { valid: true, command };
   }
 
   if (command.type === 'turn:pass') {

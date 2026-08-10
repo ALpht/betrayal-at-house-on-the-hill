@@ -1,6 +1,8 @@
 const { GAME_PHASES } = require('./gamePhase');
 const { cloneGameState } = require('./gameState');
 const { validateCommand } = require('./commandValidation');
+const { applyMoveIntent } = require('./movement');
+const { confirmPendingMove, regretPendingMove } = require('./pendingMove');
 
 function nextPlayerNumber(state) {
   const order = state.turn.order;
@@ -12,7 +14,19 @@ function resolveCommand(state, command) {
   const next = cloneGameState(state);
   let event;
 
-  if (command.type === 'turn:pass') {
+  if (command.type === 'move:step') {
+    const moved = applyMoveIntent(next, command.actorPlayerNumber, command.payload.tileId);
+    Object.assign(next, moved);
+    event = { type: 'move:stepped', requestId: command.requestId };
+  } else if (command.type === 'move:confirm') {
+    const confirmed = confirmPendingMove(next, command.actorPlayerNumber);
+    Object.assign(next, confirmed);
+    event = { type: 'move:confirmed', requestId: command.requestId };
+  } else if (command.type === 'move:regret') {
+    const regretted = regretPendingMove(next, command.actorPlayerNumber);
+    Object.assign(next, regretted);
+    event = { type: 'move:regretted', requestId: command.requestId };
+  } else if (command.type === 'turn:pass') {
     next.turn.activePlayerNumber = nextPlayerNumber(next);
     next.turn.movementRemaining = 0;
     event = { type: 'turn:passed', requestId: command.requestId };
@@ -49,7 +63,10 @@ function createCommandRouter({ getState, commit, emit }) {
       return { ok: false, error: validation.error };
     }
 
-    const resolved = resolveCommand(current, validation.command);
+    const resolved = resolveCommand(current, {
+      ...validation.command,
+      actorPlayerNumber: actor.playerNumber,
+    });
     resolved.state.revision = current.revision + 1;
     commit(resolved.state);
     emit(resolved.event);
