@@ -568,6 +568,46 @@ test('player can explore the first legal room through the Socket.IO command flow
   }
 });
 
+test('reconnecting player receives the current private game snapshot', async () => {
+  const runtime = await createStartedRuntime();
+  let game;
+  let replacement;
+
+  try {
+    game = await createStartedGame(runtime);
+    const token = game.identities[0].payload.token;
+    await closeClient(game.players[0]);
+
+    replacement = connectClient(runtime.origin);
+    await waitForEnvelope(replacement, (message) => message.type === 'room:state');
+    const identityPromise = waitForEnvelope(
+      replacement,
+      (message) => message.type === 'player:identity' && message.requestId === 'reconnect-game',
+    );
+    const privateSnapshotPromise = waitForEnvelope(
+      replacement,
+      (message) => message.type === 'game:state:private' && message.requestId === 'reconnect-game',
+    );
+    replacement.emit('message', {
+      type: 'room:reconnect',
+      requestId: 'reconnect-game',
+      payload: { token },
+    });
+
+    const identity = await identityPromise;
+    const privateSnapshot = await privateSnapshotPromise;
+    assert.equal(identity.payload.player.playerNumber, 1);
+    assert.equal(privateSnapshot.payload.private.playerNumber, 1);
+    assert.equal(privateSnapshot.payload.private.movement.location, 'entrance');
+  } finally {
+    await Promise.all([
+      ...(game ? game.sockets.map(closeClient) : []),
+      closeClient(replacement),
+    ]);
+    await runtime.stop();
+  }
+});
+
 test('wrong player socket cannot impersonate the active player and rejection does not mutate game state', async () => {
   const runtime = await createStartedRuntime();
   let game;
