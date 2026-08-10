@@ -50,7 +50,7 @@ const ROOM_DEFINITIONS = Object.freeze([
       { side: 'east', type: 'normal' },
       { side: 'south', type: 'normal' },
     ],
-    specialConnections: [],
+    specialConnections: [{ type: 'stairs-down', targetFloor: 'ground' }],
   }),
   freezeRoom({
     id: 'basement',

@@ -3,6 +3,8 @@ const { cloneGameState } = require('./gameState');
 const { validateCommand } = require('./commandValidation');
 const { applyMoveIntent } = require('./movement');
 const { confirmPendingMove, regretPendingMove } = require('./pendingMove');
+const { ROOM_DEFINITIONS } = require('../data/rooms');
+const { drawFirstLegalRoom } = require('./roomPlacement');
 
 function nextPlayerNumber(state) {
   const order = state.turn.order;
@@ -14,7 +16,13 @@ function resolveCommand(state, command) {
   const next = cloneGameState(state);
   let event;
 
-  if (command.type === 'move:step') {
+  if (command.type === 'move:explore') {
+    const explored = drawFirstLegalRoom(next.map, ROOM_DEFINITIONS, command.payload);
+    next.map = explored.map;
+    const moved = applyMoveIntent(next, command.actorPlayerNumber, explored.roomId);
+    Object.assign(next, moved);
+    event = { type: 'move:explored', requestId: command.requestId };
+  } else if (command.type === 'move:step') {
     const moved = applyMoveIntent(next, command.actorPlayerNumber, command.payload.tileId);
     Object.assign(next, moved);
     event = { type: 'move:stepped', requestId: command.requestId };

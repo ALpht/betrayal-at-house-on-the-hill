@@ -1,5 +1,7 @@
 const { GAME_PHASES } = require('./gamePhase');
 const { getReachableMoves } = require('./movement');
+const { ROOM_DEFINITIONS } = require('../data/rooms');
+const { drawFirstLegalRoom } = require('./roomPlacement');
 
 const TURN_PHASES = new Set([
   GAME_PHASES.EXPLORATION,
@@ -42,12 +44,36 @@ function validateCommand(state, command, actor = {}) {
     return error('paused-game', '遊戲目前已暫停。');
   }
 
-  if (command.type === 'move:step' || command.type === 'move:confirm' || command.type === 'move:regret') {
+  if (command.type === 'move:step' || command.type === 'move:explore'
+    || command.type === 'move:confirm' || command.type === 'move:regret') {
     if (state.turn.phase !== GAME_PHASES.EXPLORATION) {
       return error('invalid-phase', '移動只能在探索階段進行');
     }
     if (actor.playerNumber !== state.turn.activePlayerNumber) {
       return error('not-active-player', '只有目前玩家可以移動');
+    }
+
+    if ((command.type === 'move:step' || command.type === 'move:explore')
+      && state.turn.pendingMove?.playerNumber === actor.playerNumber) {
+      return error('pending-move', '請先確認或退回目前移動');
+    }
+
+    if (command.type === 'move:explore') {
+      const position = command.payload?.position;
+      const rotation = command.payload?.rotation;
+      if (!position || !Number.isInteger(position.x) || !Number.isInteger(position.y)
+        || !Number.isInteger(rotation)) {
+        return error('invalid-placement', '房間位置與旋轉格式無效');
+      }
+      if (state.turn.movementRemaining <= 0) {
+        return error('movement-exhausted', 'No movement remains');
+      }
+      try {
+        drawFirstLegalRoom(state.map, ROOM_DEFINITIONS, { position, rotation });
+      } catch (placementError) {
+        return error(placementError.code || 'no-legal-room', placementError.message);
+      }
+      return { valid: true, command };
     }
 
     if (command.type === 'move:step') {
@@ -70,6 +96,10 @@ function validateCommand(state, command, actor = {}) {
       return error('move-must-confirm', 'Immediate-stop movement must be confirmed');
     }
     return { valid: true, command };
+  }
+
+  if (command.type === 'turn:pass' && state.turn.pendingMove?.playerNumber === actor.playerNumber) {
+    return error('pending-move', '請先確認或退回目前移動');
   }
 
   if (command.type === 'turn:pass') {

@@ -35,6 +35,10 @@ function shouldStopAfterEntering(tile) {
 }
 
 function getReachableMoves(state, playerNumber) {
+  if (state.turn.pendingMove?.playerNumber === playerNumber
+    && state.turn.pendingMove.immediateStop) {
+    return [];
+  }
   if (state.turn.movementRemaining <= 0) {
     return [];
   }
@@ -57,6 +61,10 @@ function getReachableMoves(state, playerNumber) {
 }
 
 function applyMoveIntent(state, playerNumber, tileId) {
+  if (state.turn.pendingMove?.playerNumber === playerNumber
+    && state.turn.pendingMove.immediateStop) {
+    throw movementError('move-must-confirm', 'Immediate-stop movement must be confirmed');
+  }
   const reachable = getReachableMoves(state, playerNumber);
   const move = reachable.find((candidate) => candidate.tileId === tileId);
   if (!move) {

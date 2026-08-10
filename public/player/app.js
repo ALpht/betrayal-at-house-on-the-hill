@@ -4,6 +4,7 @@
   const location = document.querySelector('[data-location]');
   const movement = document.querySelector('[data-movement]');
   const actions = document.querySelector('[data-actions]');
+  let currentRevision = 0;
   const roleLabel = document.body.dataset.role === 'player' ? '玩家頁面' : '頁面';
 
   function updateStatus(message) {
@@ -28,16 +29,48 @@
         .join('、');
     }
     if (actions) {
-      actions.textContent = [
-        data.canConfirm ? '確認移動' : '',
-        data.canRegret ? '退回起點' : '',
-      ].filter(Boolean).join('／');
+      currentRevision = value.revision ?? currentRevision;
+      const moveButtons = (data.reachableMoves || []).map((move) => (
+        `<button type="button" data-command="move:step" data-tile-id="${move.tileId}">前往 ${move.tileId}</button>`
+      ));
+      if (data.canConfirm) {
+        moveButtons.push('<button type="button" data-command="move:confirm">確認移動</button>');
+      }
+      if (data.canRegret) {
+        moveButtons.push('<button type="button" data-command="move:regret">退回起點</button>');
+      }
+      actions.innerHTML = moveButtons.join('');
     }
   }
 
   updateStatus(`正在將${roleLabel}連線到房間傳輸層…`);
 
   const socket = io();
+
+  if (actions) {
+    actions.addEventListener('click', (event) => {
+      const target = event.target;
+      const commandType = target?.dataset?.command;
+      if (!commandType) {
+        return;
+      }
+      const payload = commandType === 'move:step'
+        ? { tileId: target.dataset.tileId }
+        : {};
+      const requestId = commandType === 'move:step'
+        ? `move-step-${target.dataset.tileId}`
+        : commandType.replace(':', '-');
+      socket.emit('message', {
+        type: 'game:command',
+        requestId,
+        payload: {
+          type: commandType,
+          baseRevision: currentRevision,
+          payload,
+        },
+      });
+    });
+  }
 
   socket.on('connect', () => {
     updateStatus(`${roleLabel}已連線到 ${socket.nsp}。`);

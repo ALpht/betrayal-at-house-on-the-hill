@@ -101,3 +101,25 @@ test('drawFirstLegalRoom skips invalid deck entries and exposes only the selecte
   assert.equal(result.map.tiles.at(-1).id, 'hallway');
   assert.equal(JSON.stringify(result.map).includes('gallery'), false);
 });
+
+test('special stair connections create cross-floor movement links', () => {
+  const entrance = ROOM_DEFINITIONS.find((room) => room.id === 'entrance');
+  const staircase = ROOM_DEFINITIONS.find((room) => room.id === 'staircase');
+  const gallery = ROOM_DEFINITIONS.find((room) => room.id === 'gallery');
+  const withEntrance = placeRoom(
+    createMapState(['staircase', 'gallery']),
+    entrance,
+    { position: { x: 0, y: 0 }, rotation: 0 },
+  );
+  const withStairs = placeRoom(
+    withEntrance,
+    staircase,
+    { position: { x: 1, y: 0 }, rotation: 0 },
+  );
+  const galleryPlacement = getLegalPlacements(withStairs, gallery)
+    .find((placement) => placement.position.x === 1 && placement.position.y === -1);
+
+  assert.ok(galleryPlacement);
+  const withGallery = placeRoom(withStairs, gallery, galleryPlacement);
+  assert.ok(withGallery.connections.some((connection) => connection.type === 'stairs'));
+});

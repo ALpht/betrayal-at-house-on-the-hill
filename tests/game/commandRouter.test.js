@@ -4,6 +4,9 @@ const test = require('node:test');
 const { GAME_PHASES } = require('../../src/game/gamePhase');
 const { createGameState } = require('../../src/game/gameState');
 const { createCommandRouter } = require('../../src/game/commandRouter');
+const { ROOM_DEFINITIONS } = require('../../src/data/rooms');
+const { createMapState } = require('../../src/game/mapState');
+const { placeRoom } = require('../../src/game/roomPlacement');
 
 function makeState() {
   const state = createGameState({
@@ -163,4 +166,46 @@ test('dispatch rejects unknown actors and unauthorized host commands', () => {
   assert.equal(invalidActor.error.code, 'invalid-actor');
   assert.equal(unauthorizedHost.error.code, 'unauthorized-host-command');
   assert.equal(harness.getState().revision, 0);
+});
+
+test('turn pass is rejected while the active player has an unconfirmed move', () => {
+  const state = makeState();
+  state.turn.pendingMove = {
+    playerNumber: 1,
+    startTileId: 'entrance',
+    currentTileId: 'hallway',
+    path: ['entrance', 'hallway'],
+    movementSpent: 1,
+    immediateStop: false,
+  };
+  const before = JSON.parse(JSON.stringify(state));
+  const harness = createHarness(state);
+  const result = harness.dispatch(command('turn:pass'), { playerNumber: 1 });
+
+  assert.equal(result.ok, false);
+  assert.equal(result.error.code, 'pending-move');
+  assert.deepEqual(harness.getState(), before);
+  assert.equal(harness.events.length, 0);
+});
+
+test('move explore draws the first legal room and creates a pending move', () => {
+  const state = makeState();
+  const entrance = ROOM_DEFINITIONS.find((room) => room.id === 'entrance');
+  const map = createMapState(['gallery', 'hallway']);
+  state.map = placeRoom(map, entrance, { position: { x: 0, y: 0 }, rotation: 0 });
+  state.map.playerPositions = { 1: 'entrance' };
+  state.turn.movementRemaining = 2;
+  const harness = createHarness(state);
+  const result = harness.dispatch({
+    type: 'move:explore',
+    requestId: 'explore-request',
+    baseRevision: 0,
+    payload: { position: { x: 0, y: -1 }, rotation: 0 },
+  }, { playerNumber: 1 });
+
+  assert.equal(result.ok, true);
+  assert.equal(result.state.map.tiles.at(-1).id, 'hallway');
+  assert.equal(result.state.map.roomDeck.length, 0);
+  assert.equal(result.state.turn.pendingMove.currentTileId, 'hallway');
+  assert.equal(result.event.type, 'move:explored');
 });

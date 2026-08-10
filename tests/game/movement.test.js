@@ -79,6 +79,11 @@ test('entering a stop tile marks the pending move as immediate stop', () => {
   assert.equal(next.turn.pendingMove.currentTileId, 'basement');
   assert.equal(next.turn.pendingMove.immediateStop, true);
   assert.equal(next.turn.movementRemaining, 0);
+  assert.deepEqual(getReachableMoves(next, 1), []);
+  assert.throws(
+    () => applyMoveIntent(next, 1, 'entrance'),
+    (error) => error.code === 'move-must-confirm',
+  );
 });
 
 test('applyMoveIntent rejects unreachable and over-budget targets without mutation', () => {

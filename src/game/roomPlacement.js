@@ -43,6 +43,10 @@ function tileDoors(room, rotation) {
   }));
 }
 
+function hasSpecialConnection(room, targetFloor) {
+  return room.specialConnections.some((connection) => connection.targetFloor === targetFloor);
+}
+
 function canConnect(room, rotation, map, position) {
   const adjacent = [];
   for (const side of CARDINAL_SIDES) {
@@ -62,10 +66,16 @@ function canConnect(room, rotation, map, position) {
 
   const candidateDoors = tileDoors(room, rotation);
   return adjacent.every(({ side, neighbor }) => {
+    if (hasSpecialConnection(room, neighbor.floor) && hasSpecialConnection(neighbor, room.floor)) {
+      return true;
+    }
     const candidateDoor = candidateDoors.find((door) => door.side === side);
     const neighborDoor = neighbor.doors.find((door) => door.side === oppositeSide(side));
     return Boolean(candidateDoor && neighborDoor && candidateDoor.type === neighborDoor.type);
-  }) && adjacent.every(({ neighbor }) => neighbor.floor === room.floor);
+  }) && adjacent.every(({ neighbor }) => (
+    neighbor.floor === room.floor
+    || (hasSpecialConnection(room, neighbor.floor) && hasSpecialConnection(neighbor, room.floor))
+  ));
 }
 
 function getLegalPlacements(map, room) {
@@ -93,9 +103,13 @@ function getLegalPlacements(map, room) {
           }
           const candidateDoor = tileDoors(room, rotation).find((door) => door.side === side);
           const neighborDoor = neighbor.doors.find((door) => door.side === oppositeSide(side));
-          return candidateDoor && neighborDoor && candidateDoor.type === neighborDoor.type
-            ? [{ from: neighbor.id, to: room.id, type: candidateDoor.type }]
-            : [];
+          const stairs = hasSpecialConnection(room, neighbor.floor)
+            && hasSpecialConnection(neighbor, room.floor);
+          return stairs
+            ? [{ from: neighbor.id, to: room.id, type: 'stairs' }]
+            : candidateDoor && neighborDoor && candidateDoor.type === neighborDoor.type
+              ? [{ from: neighbor.id, to: room.id, type: candidateDoor.type }]
+              : [];
         });
         placements.push({ position, rotation, connections });
       }
@@ -137,7 +151,7 @@ function placeRoom(map, room, placement) {
   return next;
 }
 
-function drawFirstLegalRoom(map, definitions) {
+function drawFirstLegalRoom(map, definitions, requestedPlacement = null) {
   const byId = new Map(definitions.map((room) => [room.id, room]));
   let inspected = cloneMapState(map);
 
@@ -148,6 +162,23 @@ function drawFirstLegalRoom(map, definitions) {
       continue;
     }
     const placements = getLegalPlacements(inspected, room);
+    const atRequestedPosition = requestedPlacement
+      ? placements.filter((placement) => (
+        placement.position.x === requestedPlacement.position.x
+        && placement.position.y === requestedPlacement.position.y
+      ))
+      : placements;
+    if (requestedPlacement && atRequestedPosition.length > 0) {
+      const selected = atRequestedPosition.find((placement) => placement.rotation === requestedPlacement.rotation);
+      if (!selected) {
+        throw placementError('illegal-placement', 'Room rotation is not legal');
+      }
+      const placed = placeRoom(inspected, room, selected);
+      return { map: placed, roomId, placement: selected };
+    }
+    if (requestedPlacement) {
+      continue;
+    }
     if (placements.length === 0) {
       continue;
     }

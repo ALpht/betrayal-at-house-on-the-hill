@@ -7,20 +7,30 @@ const vm = require('node:vm');
 const PLAYER_APP_PATH = path.join(__dirname, '../../public/player/app.js');
 
 function loadPlayerApp() {
+  const listeners = {};
   const elements = {
-    '[data-actions]': { textContent: '', innerHTML: '' },
+    '[data-actions]': {
+      textContent: '',
+      innerHTML: '',
+      addEventListener(event, handler) {
+        listeners[event] = handler;
+      },
+    },
     '[data-location]': { textContent: '' },
     '[data-movement]': { textContent: '' },
     '[data-state]': { textContent: '' },
     '[data-status]': { textContent: '' },
   };
   const handlers = {};
+  const emitted = [];
   const socket = {
     nsp: '/',
     on(event, handler) {
       handlers[event] = handler;
     },
-    emit() {},
+    emit(...args) {
+      emitted.push(args);
+    },
   };
 
   vm.runInNewContext(fs.readFileSync(PLAYER_APP_PATH, 'utf8'), {
@@ -35,11 +45,11 @@ function loadPlayerApp() {
     },
   });
 
-  return { elements, handlers };
+  return { elements, emitted, handlers, listeners };
 }
 
 test('Player UI renders its location and movement actions from private snapshot', () => {
-  const { elements, handlers } = loadPlayerApp();
+  const { elements, emitted, handlers, listeners } = loadPlayerApp();
 
   handlers.message({
     type: 'game:state:private',
@@ -59,6 +69,17 @@ test('Player UI renders its location and movement actions from private snapshot'
 
   assert.equal(elements['[data-location]'].textContent, '目前位置：entrance');
   assert.match(elements['[data-movement]'].textContent, /hallway/);
-  assert.match(elements['[data-actions]'].textContent, /確認移動/);
-  assert.match(elements['[data-actions]'].textContent, /退回起點/);
+  assert.match(elements['[data-actions]'].innerHTML, /確認移動/);
+  assert.match(elements['[data-actions]'].innerHTML, /退回起點/);
+
+  listeners.click({ target: { dataset: { command: 'move:step', tileId: 'hallway' } } });
+  assert.deepEqual(JSON.parse(JSON.stringify(emitted[0])), ['message', {
+    type: 'game:command',
+    requestId: 'move-step-hallway',
+    payload: {
+      type: 'move:step',
+      baseRevision: 4,
+      payload: { tileId: 'hallway' },
+    },
+  }]);
 });
