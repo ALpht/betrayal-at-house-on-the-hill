@@ -45,11 +45,13 @@ function createGameState(options = {}) {
       phase: GAME_PHASES.LOBBY,
       movementRemaining: 0,
       pendingInteraction: null,
+      pendingMove: null,
     },
     map: {
       tiles: [],
       connections: [],
       explored: [],
+      playerPositions: {},
     },
     decks: {
       room: [],

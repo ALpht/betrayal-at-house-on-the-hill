@@ -33,8 +33,14 @@ test('createGameState returns a serializable server-authoritative initial shape'
     phase: GAME_PHASES.LOBBY,
     movementRemaining: 0,
     pendingInteraction: null,
+    pendingMove: null,
   });
-  assert.deepEqual(state.map, { tiles: [], connections: [], explored: [] });
+  assert.deepEqual(state.map, {
+    tiles: [],
+    connections: [],
+    explored: [],
+    playerPositions: {},
+  });
   assert.deepEqual(state.decks, { room: [], event: [], item: [], omen: [] });
   assert.deepEqual(state.haunt, {
     triggered: false,

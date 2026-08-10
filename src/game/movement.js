@@ -1,0 +1,94 @@
+const { cloneGameState } = require('./gameState');
+
+function movementError(code, message) {
+  const error = new Error(message);
+  error.code = code;
+  return error;
+}
+
+function getPlayerPosition(state, playerNumber) {
+  return state.map.playerPositions?.[playerNumber] || null;
+}
+
+function findTile(state, tileId) {
+  return state.map.tiles.find((tile) => tile.id === tileId) || null;
+}
+
+function getNeighborIds(state, tileId) {
+  return state.map.connections.flatMap((connection) => {
+    if (connection.from === tileId) {
+      return [connection.to];
+    }
+    if (connection.to === tileId) {
+      return [connection.from];
+    }
+    return [];
+  });
+}
+
+function shouldStopAfterEntering(tile) {
+  const stop = Array.isArray(tile?.icons) && tile.icons.includes('stop');
+  return {
+    stop,
+    reason: stop ? 'tile-stop' : null,
+  };
+}
+
+function getReachableMoves(state, playerNumber) {
+  if (state.turn.movementRemaining <= 0) {
+    return [];
+  }
+
+  const currentTileId = state.turn.pendingMove?.playerNumber === playerNumber
+    ? state.turn.pendingMove.currentTileId
+    : getPlayerPosition(state, playerNumber);
+  if (!currentTileId) {
+    return [];
+  }
+
+  return getNeighborIds(state, currentTileId).map((tileId) => {
+    const stop = shouldStopAfterEntering(findTile(state, tileId));
+    return {
+      tileId,
+      cost: 1,
+      stopReason: stop.reason,
+    };
+  });
+}
+
+function applyMoveIntent(state, playerNumber, tileId) {
+  const reachable = getReachableMoves(state, playerNumber);
+  const move = reachable.find((candidate) => candidate.tileId === tileId);
+  if (!move) {
+    if (state.turn.movementRemaining <= 0) {
+      throw movementError('movement-exhausted', 'No movement remains');
+    }
+    throw movementError('illegal-move', 'Target tile is not reachable');
+  }
+
+  const currentTileId = state.turn.pendingMove?.playerNumber === playerNumber
+    ? state.turn.pendingMove.currentTileId
+    : getPlayerPosition(state, playerNumber);
+  const previousPending = state.turn.pendingMove?.playerNumber === playerNumber
+    ? state.turn.pendingMove
+    : null;
+  const next = cloneGameState(state);
+  const stop = shouldStopAfterEntering(findTile(state, tileId));
+  next.turn.movementRemaining -= move.cost;
+  next.turn.pendingMove = {
+    playerNumber,
+    startTileId: previousPending?.startTileId || currentTileId,
+    currentTileId: tileId,
+    path: [...(previousPending?.path || [currentTileId]), tileId],
+    movementSpent: (previousPending?.movementSpent || 0) + move.cost,
+    immediateStop: Boolean(previousPending?.immediateStop || stop.stop),
+  };
+  return next;
+}
+
+module.exports = {
+  applyMoveIntent,
+  getPlayerPosition,
+  getReachableMoves,
+  shouldStopAfterEntering,
+};
