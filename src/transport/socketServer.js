@@ -9,6 +9,11 @@ const {
 const { RoomCommandError, createRoomCommands } = require('../room/roomCommands');
 const { findLanIPv4 } = require('../network/lanAddress');
 const { createPlayerJoinUrl } = require('../network/qrJoinUrl');
+const { GAME_PHASES } = require('../game/gamePhase');
+const { createGameState } = require('../game/gameState');
+const { createCommandRouter } = require('../game/commandRouter');
+const { createPublicSnapshot } = require('../game/publicSnapshot');
+const { createPrivateSnapshot } = require('../game/privateSnapshot');
 
 function createInitialRoomState() {
   return {
@@ -23,6 +28,57 @@ function createSocketServer(httpServer, options = {}) {
     serveClient: true,
   });
   const roomCommands = createRoomCommands();
+  let gameState = null;
+  let gameRouter = null;
+
+  function syncGameState() {
+    const room = roomCommands.getState();
+    if (!room.started || gameState) {
+      return;
+    }
+
+    gameState = createGameState({ room, players: room.players });
+    gameState.turn.order = room.players.map((player) => player.playerNumber);
+    gameState.turn.activePlayerNumber = gameState.turn.order[0] || null;
+    gameState.turn.phase = GAME_PHASES.EXPLORATION;
+    gameRouter = createCommandRouter({
+      getState: () => gameState,
+      commit: (nextState) => { gameState = nextState; },
+      emit: () => {},
+    });
+  }
+
+  function actorForSocket(socket) {
+    if (socket.data.role === 'host') {
+      return { role: 'host' };
+    }
+    if (Number.isInteger(socket.data.playerNumber)) {
+      return { role: 'player', playerNumber: socket.data.playerNumber };
+    }
+    return {};
+  }
+
+  function emitGameState(requestId) {
+    if (!gameState) {
+      return;
+    }
+
+    const publicPayload = createPublicSnapshot(gameState);
+    for (const socket of io.sockets.sockets.values()) {
+      if (socket.data.role === 'host' || Number.isInteger(socket.data.playerNumber)) {
+        socket.emit(MESSAGE_EVENT, createEnvelope('game:state:public', requestId, publicPayload));
+      }
+    }
+    for (const socket of io.sockets.sockets.values()) {
+      if (Number.isInteger(socket.data.playerNumber)) {
+        socket.emit(MESSAGE_EVENT, createEnvelope(
+          'game:state:private',
+          requestId,
+          createPrivateSnapshot(gameState, { role: 'player', playerNumber: socket.data.playerNumber }),
+        ));
+      }
+    }
+  }
 
   function getJoinUrl() {
     const address = options.lanAddress || findLanIPv4(options.networkInterfaces);
@@ -45,7 +101,7 @@ function createSocketServer(httpServer, options = {}) {
   }
 
   function emitRejected(socket, requestId, type, error) {
-    const payload = error instanceof RoomCommandError
+    const payload = error instanceof RoomCommandError || error?.code
       ? { code: error.code, message: error.message }
       : { code: 'invalid-command', message: '無法處理此操作。' };
     if (!(error instanceof RoomCommandError)) {
@@ -65,6 +121,7 @@ function createSocketServer(httpServer, options = {}) {
     try {
       if (envelope && envelope.type === 'room:create') {
         const state = roomCommands.createRoom(payload.targetPlayerCount);
+        socket.data.role = 'host';
         state.joinUrl = getJoinUrl();
         io.emit(MESSAGE_EVENT, createEnvelope(ROOM_STATE, requestId, state));
         return;
@@ -72,8 +129,10 @@ function createSocketServer(httpServer, options = {}) {
 
       if (envelope && envelope.type === 'room:join') {
         const identity = roomCommands.join(socket.id);
+        socket.data.playerNumber = identity.player.playerNumber;
         socket.emit(MESSAGE_EVENT, createEnvelope('player:identity', requestId, identity));
         emitPublicRoomState();
+        syncGameState();
         return;
       }
 
@@ -82,8 +141,24 @@ function createSocketServer(httpServer, options = {}) {
         if (!identity) {
           throw new RoomCommandError('invalid-reconnect-token', '重連資訊無效或已逾時。');
         }
+        socket.data.playerNumber = identity.player.playerNumber;
         socket.emit(MESSAGE_EVENT, createEnvelope('player:identity', requestId, identity));
         emitPublicRoomState();
+        return;
+      }
+
+      if (envelope && envelope.type === 'game:command') {
+        syncGameState();
+        if (!gameRouter) {
+          throw new RoomCommandError('game-not-started', '遊戲尚未開始。');
+        }
+        const gameCommand = { ...(payload || {}), requestId };
+        const result = gameRouter.dispatch(gameCommand, actorForSocket(socket));
+        if (!result.ok) {
+          emitRejected(socket, requestId, envelope.type, result.error);
+          return;
+        }
+        emitGameState(requestId);
         return;
       }
 

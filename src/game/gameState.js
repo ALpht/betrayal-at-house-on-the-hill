@@ -27,7 +27,7 @@ function createPlayer(player = {}, index) {
     characterId: player.characterId || null,
     connected: Boolean(player.connected),
     controlState: player.controlState || 'uncontrolled',
-    private: {},
+    private: copyWithoutReconnectTokens(player.private || {}),
   };
 }
 
@@ -67,7 +67,7 @@ function createGameState(options = {}) {
       active: false,
       reason: null,
     },
-    latestPublicLog: [],
+    latestPublicLog: null,
     revision: 0,
   };
 }

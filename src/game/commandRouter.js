@@ -23,7 +23,8 @@ function resolveCommand(state, command) {
     };
     event = { type: 'combat-target-selected', requestId: command.requestId };
   } else if (command.type === 'host:pause') {
-    next.pause = { active: true, reason: command.payload.reason || 'host' };
+    next.turn.previousPhase = next.turn.phase;
+    next.pause = { active: true, reason: command.payload?.reason || 'host' };
     next.turn.phase = GAME_PHASES.PAUSED;
     event = { type: 'game:paused', requestId: command.requestId };
   } else if (command.type === 'host:resume') {

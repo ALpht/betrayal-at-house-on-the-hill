@@ -130,3 +130,30 @@ test('snapshot creation does not mutate input state', () => {
 
   assert.deepEqual(state, before);
 });
+
+test('createPublicSnapshot allow-lists nested public fields', () => {
+  const state = createFixture();
+  state.room.objective = 'room-secret';
+  state.turn.secretInstruction = 'turn-secret';
+  state.map.secretDeck = ['map-secret'];
+  state.map.tiles[0].secret = 'tile-secret';
+  state.map.connections[0].secret = 'connection-secret';
+  state.pause.secretReason = 'pause-secret';
+  state.haunt.publicReveal.objective = 'reveal-secret';
+  state.latestPublicLog.private = 'log-secret';
+
+  const serialized = JSON.stringify(createPublicSnapshot(state));
+
+  for (const secret of [
+    'room-secret',
+    'turn-secret',
+    'map-secret',
+    'tile-secret',
+    'connection-secret',
+    'pause-secret',
+    'reveal-secret',
+    'log-secret',
+  ]) {
+    assert.equal(serialized.includes(secret), false, `${secret} must not be public`);
+  }
+});

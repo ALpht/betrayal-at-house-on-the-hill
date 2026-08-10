@@ -24,12 +24,12 @@ test('createPublicLogEntry keeps only public three-line summary', () => {
 test('setLatestPublicLog and appendPublicLog retain only the newest entry', () => {
   const first = createPublicLogEntry({ type: 'first', summary: '第一則' });
   const second = createPublicLogEntry({ type: 'second', summary: '第二則' });
-  const state = { latestPublicLog: [] };
+  const state = { latestPublicLog: null };
 
   const afterFirst = setLatestPublicLog(state, first);
   const afterSecond = appendPublicLog(afterFirst, second);
 
-  assert.deepEqual(state, { latestPublicLog: [] });
+  assert.deepEqual(state, { latestPublicLog: null });
   assert.deepEqual(afterFirst.latestPublicLog, first);
   assert.deepEqual(afterSecond.latestPublicLog, second);
 });

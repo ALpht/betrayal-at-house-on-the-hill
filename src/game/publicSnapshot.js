@@ -1,19 +1,46 @@
 const { cloneGameState } = require('./gameState');
 
-function stripSecrets(value) {
-  if (Array.isArray(value)) {
-    return value.map(stripSecrets);
-  }
+function pick(source, keys) {
+  return Object.fromEntries(keys
+    .filter((key) => source && Object.prototype.hasOwnProperty.call(source, key))
+    .map((key) => [key, source[key]]));
+}
 
-  if (!value || typeof value !== 'object') {
-    return value;
-  }
+function publicTurn(turn) {
+  const pending = turn && turn.pendingInteraction;
+  return {
+    order: Array.isArray(turn?.order) ? [...turn.order] : [],
+    activePlayerNumber: turn?.activePlayerNumber ?? null,
+    phase: turn?.phase ?? null,
+    movementRemaining: turn?.movementRemaining ?? 0,
+    pendingInteraction: pending && typeof pending === 'object'
+      ? pick(pending, ['type', 'targetPlayerNumber'])
+      : null,
+  };
+}
 
-  return Object.fromEntries(
-    Object.entries(value)
-      .filter(([key]) => key !== 'token' && key !== 'reconnectToken')
-      .map(([key, entry]) => [key, stripSecrets(entry)]),
-  );
+function publicMap(map) {
+  return {
+    tiles: Array.isArray(map?.tiles)
+      ? map.tiles.map((tile) => pick(tile, ['id', 'floor', 'rotation', 'position']))
+      : [],
+    connections: Array.isArray(map?.connections)
+      ? map.connections.map((connection) => pick(connection, ['from', 'to', 'type']))
+      : [],
+    explored: Array.isArray(map?.explored) ? [...map.explored] : [],
+  };
+}
+
+function publicReveal(reveal) {
+  return reveal && typeof reveal === 'object'
+    ? pick(reveal, ['title', 'summary', 'text'])
+    : null;
+}
+
+function publicLog(log) {
+  return log && typeof log === 'object'
+    ? pick(log, ['type', 'summary'])
+    : null;
 }
 
 function createDeckSummary(deck) {
@@ -23,7 +50,7 @@ function createDeckSummary(deck) {
 function createPublicSnapshot(state) {
   const source = cloneGameState(state);
   const snapshot = {
-    room: stripSecrets(source.room),
+    room: pick(source.room, ['code', 'roomCode', 'targetPlayerCount', 'started', 'joinUrl']),
     players: source.players.map((player) => ({
       seat: player.seat,
       playerNumber: player.playerNumber,
@@ -31,8 +58,8 @@ function createPublicSnapshot(state) {
       connected: player.connected,
       controlState: player.controlState,
     })),
-    turn: stripSecrets(source.turn),
-    map: stripSecrets(source.map),
+    turn: publicTurn(source.turn),
+    map: publicMap(source.map),
     decks: {
       room: createDeckSummary(source.decks.room),
       event: createDeckSummary(source.decks.event),
@@ -43,10 +70,10 @@ function createPublicSnapshot(state) {
       triggered: Boolean(source.haunt.triggered),
       scenarioId: source.haunt.scenarioId || null,
       traitorRevealed: Boolean(source.haunt.traitorRevealed),
-      publicReveal: stripSecrets(source.haunt.publicReveal || null),
+      publicReveal: publicReveal(source.haunt.publicReveal),
     },
-    pause: stripSecrets(source.pause),
-    latestPublicLog: stripSecrets(source.latestPublicLog),
+    pause: pick(source.pause, ['active', 'reason']),
+    latestPublicLog: publicLog(source.latestPublicLog),
     revision: source.revision,
   };
 

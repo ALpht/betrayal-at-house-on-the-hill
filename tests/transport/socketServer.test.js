@@ -115,6 +115,50 @@ async function closeClient(socket) {
   });
 }
 
+async function createStartedGame(runtime) {
+  const host = connectClient(runtime.origin);
+  const players = [
+    connectClient(runtime.origin),
+    connectClient(runtime.origin),
+    connectClient(runtime.origin),
+  ];
+  const sockets = [host, ...players];
+
+  await Promise.all(sockets.map(
+    (socket) => waitForEnvelope(socket, (message) => message.type === 'room:state'),
+  ));
+
+  const created = Promise.all(sockets.map(
+    (socket) => waitForEnvelope(
+      socket,
+      (message) => message.type === 'room:state' && message.requestId === 'create-game',
+    ),
+  ));
+  host.emit('message', {
+    type: 'room:create',
+    requestId: 'create-game',
+    payload: { targetPlayerCount: 3 },
+  });
+  await created;
+
+  const identities = [];
+  for (let index = 0; index < players.length; index += 1) {
+    const player = players[index];
+    const identityPromise = waitForEnvelope(
+      player,
+      (message) => message.type === 'player:identity' && message.requestId === `join-${index + 1}`,
+    );
+    player.emit('message', {
+      type: 'room:join',
+      requestId: `join-${index + 1}`,
+      payload: {},
+    });
+    identities.push(await identityPromise);
+  }
+
+  return { host, identities, players, sockets };
+}
+
 test('host and player page routes return HTML', async () => {
   const runtime = await createStartedRuntime();
 
@@ -383,6 +427,167 @@ test('disconnect marks the player and reconnect returns private identity to the 
   } finally {
     await closeClient(player);
     await closeClient(replacement);
+    await runtime.stop();
+  }
+});
+
+test('game command uses socket identity and splits public and private snapshots', async () => {
+  const runtime = await createStartedRuntime();
+  let game;
+  let spectator;
+
+  try {
+    game = await createStartedGame(runtime);
+    spectator = connectClient(runtime.origin);
+    await waitForEnvelope(spectator, (message) => message.type === 'room:state');
+
+    const publicPromises = game.sockets.map((socket) => waitForEnvelope(
+      socket,
+      (message) => message.type === 'game:state:public' && message.requestId === 'pass-1',
+    ));
+    const privatePromises = game.players.map((socket) => waitForEnvelope(
+      socket,
+      (message) => message.type === 'game:state:private' && message.requestId === 'pass-1',
+    ));
+    const spectatorGetsNothing = waitForNoEnvelope(
+      spectator,
+      (message) => message.type.startsWith('game:state:'),
+    );
+
+    game.players[0].emit('message', {
+      type: 'game:command',
+      requestId: 'pass-1',
+      payload: {
+        type: 'turn:pass',
+        baseRevision: 0,
+        payload: { actor: { role: 'host', playerNumber: 2 } },
+      },
+    });
+
+    const publicSnapshots = await Promise.all(publicPromises);
+    const privateSnapshots = await Promise.all(privatePromises);
+    await spectatorGetsNothing;
+
+    for (const envelope of publicSnapshots) {
+      assert.equal(envelope.payload.revision, 1);
+      assert.equal(envelope.payload.turn.activePlayerNumber, 2);
+      assert.equal(envelope.payload.private, undefined);
+    }
+    assert.deepEqual(
+      privateSnapshots.map((envelope) => envelope.payload.private.playerNumber),
+      [1, 2, 3],
+    );
+    await waitForNoEnvelope(
+      game.host,
+      (message) => message.type === 'game:state:private' && message.requestId === 'pass-1',
+    );
+  } finally {
+    await Promise.all([
+      ...(game ? game.sockets.map(closeClient) : []),
+      closeClient(spectator),
+    ]);
+    await runtime.stop();
+  }
+});
+
+test('wrong player socket cannot impersonate the active player and rejection does not mutate game state', async () => {
+  const runtime = await createStartedRuntime();
+  let game;
+
+  try {
+    game = await createStartedGame(runtime);
+    const rejectionPromise = waitForEnvelope(
+      game.players[1],
+      (message) => message.type === 'error:rejected' && message.requestId === 'forged-pass',
+    );
+
+    game.players[1].emit('message', {
+      type: 'game:command',
+      requestId: 'forged-pass',
+      payload: {
+        type: 'turn:pass',
+        baseRevision: 0,
+        actor: { role: 'player', playerNumber: 1 },
+      },
+    });
+
+    const rejection = await rejectionPromise;
+    assert.equal(rejection.payload.code, 'not-active-player');
+    await Promise.all(game.sockets.filter((socket) => socket !== game.players[1]).map(
+      (socket) => waitForNoEnvelope(
+        socket,
+        (message) => message.requestId === 'forged-pass',
+      ),
+    ));
+
+    const successPromise = waitForEnvelope(
+      game.host,
+      (message) => message.type === 'game:state:public' && message.requestId === 'valid-after-rejection',
+    );
+    game.players[0].emit('message', {
+      type: 'game:command',
+      requestId: 'valid-after-rejection',
+      payload: { type: 'turn:pass', baseRevision: 0, payload: {} },
+    });
+    const success = await successPromise;
+    assert.equal(success.payload.revision, 1);
+  } finally {
+    await Promise.all(game ? game.sockets.map(closeClient) : []);
+    await runtime.stop();
+  }
+});
+
+test('player payload cannot claim Host authority', async () => {
+  const runtime = await createStartedRuntime();
+  let game;
+
+  try {
+    game = await createStartedGame(runtime);
+    const rejectionPromise = waitForEnvelope(
+      game.players[0],
+      (message) => message.type === 'error:rejected' && message.requestId === 'forged-host',
+    );
+
+    game.players[0].emit('message', {
+      type: 'game:command',
+      requestId: 'forged-host',
+      payload: {
+        type: 'host:pause',
+        baseRevision: 0,
+        payload: { reason: 'forged', role: 'host' },
+        actor: { role: 'host' },
+      },
+    });
+
+    const rejection = await rejectionPromise;
+    assert.equal(rejection.payload.code, 'unauthorized-host-command');
+  } finally {
+    await Promise.all(game ? game.sockets.map(closeClient) : []);
+    await runtime.stop();
+  }
+});
+
+test('registered Host socket can pause through the game command envelope', async () => {
+  const runtime = await createStartedRuntime();
+  let game;
+
+  try {
+    game = await createStartedGame(runtime);
+    const publicPromise = waitForEnvelope(
+      game.players[0],
+      (message) => message.type === 'game:state:public' && message.requestId === 'host-pause',
+    );
+    game.host.emit('message', {
+      type: 'game:command',
+      requestId: 'host-pause',
+      payload: { type: 'host:pause', baseRevision: 0 },
+    });
+
+    const snapshot = await publicPromise;
+    assert.equal(snapshot.payload.pause.active, true);
+    assert.equal(snapshot.payload.turn.phase, 'PAUSED');
+  } finally {
+    await Promise.all(game ? game.sockets.map(closeClient) : []);
     await runtime.stop();
   }
 });

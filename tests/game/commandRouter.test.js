@@ -84,6 +84,28 @@ test('dispatch pauses and resumes through authorized host commands', () => {
   assert.equal(resume.state.revision, 2);
 });
 
+test('host pause preserves the current phase and accepts a missing payload', () => {
+  const state = makeState();
+  state.turn.phase = GAME_PHASES.HAUNT;
+  const harness = createHarness(state);
+
+  const pause = harness.dispatch({
+    type: 'host:pause',
+    requestId: 'pause-without-payload',
+    baseRevision: 0,
+  }, { role: 'host' });
+  const resume = harness.dispatch(
+    command('host:resume', {}, 1),
+    { role: 'host' },
+  );
+
+  assert.equal(pause.ok, true);
+  assert.equal(pause.state.pause.reason, 'host');
+  assert.equal(pause.state.turn.previousPhase, GAME_PHASES.HAUNT);
+  assert.equal(resume.ok, true);
+  assert.equal(resume.state.turn.phase, GAME_PHASES.HAUNT);
+});
+
 test('dispatch rejects stale requests without committing or emitting', () => {
   const harness = createHarness();
   const before = JSON.parse(JSON.stringify(harness.getState()));

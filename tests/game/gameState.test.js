@@ -43,10 +43,27 @@ test('createGameState returns a serializable server-authoritative initial shape'
     privateByPlayerNumber: {},
   });
   assert.deepEqual(state.pause, { active: false, reason: null });
-  assert.deepEqual(state.latestPublicLog, []);
+  assert.equal(state.latestPublicLog, null);
   assert.equal(state.players[0].connected, false);
   assert.equal(state.players[0].controlState, 'uncontrolled');
   assert.deepEqual(state.players[0].private, {});
+});
+
+test('createGameState preserves player private data while removing tokens', () => {
+  const state = createGameState({
+    players: [{
+      playerNumber: 1,
+      private: {
+        cards: [{ id: 'revolver' }],
+        reconnectToken: 'private-token',
+      },
+    }],
+  });
+
+  assert.deepEqual(state.players[0].private, {
+    cards: [{ id: 'revolver' }],
+  });
+  assert.equal(JSON.stringify(state).includes('private-token'), false);
 });
 
 test('game state never stores reconnect tokens and clone is mutation-safe', () => {
