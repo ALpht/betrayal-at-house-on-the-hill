@@ -143,6 +143,9 @@ function createSocketServer(httpServer, options = {}) {
         socket.emit(MESSAGE_EVENT, createEnvelope('player:identity', requestId, identity));
         emitPublicRoomState();
         syncGameState();
+        if (gameState) {
+          emitGameState(requestId);
+        }
         return;
       }
 

@@ -51,7 +51,8 @@ function createPrivateSnapshot(state, viewer = {}) {
       canConfirm: source.turn.pendingMove?.playerNumber === player.playerNumber,
       canRegret: source.turn.pendingMove?.playerNumber === player.playerNumber
         && source.turn.pendingMove.immediateStop !== true,
-      explorationPlacements: source.turn.pendingMove?.playerNumber === player.playerNumber
+      explorationPlacements: source.turn.activePlayerNumber !== player.playerNumber
+        || source.turn.pendingMove?.playerNumber === player.playerNumber
         || source.turn.movementRemaining <= 0
         ? []
         : getFirstLegalRoomPlacements(source.map, ROOM_DEFINITIONS),

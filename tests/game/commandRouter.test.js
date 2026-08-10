@@ -209,3 +209,28 @@ test('move explore draws the first legal room and creates a pending move', () =>
   assert.equal(result.state.turn.pendingMove.currentTileId, 'hallway');
   assert.equal(result.event.type, 'move:explored');
 });
+
+test('move explore rejects a placement that is not adjacent to the active player', () => {
+  const state = makeState();
+  const entrance = ROOM_DEFINITIONS.find((room) => room.id === 'entrance');
+  state.map = placeRoom(
+    createMapState(['hallway']),
+    entrance,
+    { position: { x: 0, y: 0 }, rotation: 0 },
+  );
+  state.map.playerPositions = { 1: 'entrance' };
+  state.turn.movementRemaining = 2;
+  const before = JSON.parse(JSON.stringify(state));
+  const harness = createHarness(state);
+  const result = harness.dispatch({
+    type: 'move:explore',
+    requestId: 'explore-far-request',
+    baseRevision: 0,
+    payload: { position: { x: 5, y: 5 }, rotation: 0 },
+  }, { playerNumber: 1 });
+
+  assert.equal(result.ok, false);
+  assert.equal(result.error.code, 'illegal-placement');
+  assert.deepEqual(harness.getState(), before);
+  assert.equal(harness.events.length, 0);
+});

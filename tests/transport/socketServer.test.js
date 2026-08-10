@@ -142,8 +142,15 @@ async function createStartedGame(runtime) {
   await created;
 
   const identities = [];
+  let initialPrivateSnapshots = [];
   for (let index = 0; index < players.length; index += 1) {
     const player = players[index];
+    const initialPromises = index === players.length - 1
+      ? players.map((entry) => waitForEnvelope(
+        entry,
+        (message) => message.type === 'game:state:private' && message.requestId === 'join-3',
+      ))
+      : null;
     const identityPromise = waitForEnvelope(
       player,
       (message) => message.type === 'player:identity' && message.requestId === `join-${index + 1}`,
@@ -154,9 +161,12 @@ async function createStartedGame(runtime) {
       payload: {},
     });
     identities.push(await identityPromise);
+    if (initialPromises) {
+      initialPrivateSnapshots = await Promise.all(initialPromises);
+    }
   }
 
-  return { host, identities, players, sockets };
+  return { host, identities, initialPrivateSnapshots, players, sockets };
 }
 
 test('host and player page routes return HTML', async () => {
@@ -438,6 +448,8 @@ test('game command uses socket identity and splits public and private snapshots'
 
   try {
     game = await createStartedGame(runtime);
+    assert.equal(game.initialPrivateSnapshots.length, 3);
+    assert.ok(game.initialPrivateSnapshots[0].payload.private.movement.explorationPlacements.length > 0);
     spectator = connectClient(runtime.origin);
     await waitForEnvelope(spectator, (message) => message.type === 'room:state');
 

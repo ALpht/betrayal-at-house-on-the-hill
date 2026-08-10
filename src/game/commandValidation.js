@@ -1,5 +1,5 @@
 const { GAME_PHASES } = require('./gamePhase');
-const { getReachableMoves } = require('./movement');
+const { getReachableMoves, isPositionAdjacentToPlayer } = require('./movement');
 const { ROOM_DEFINITIONS } = require('../data/rooms');
 const { drawFirstLegalRoom } = require('./roomPlacement');
 
@@ -67,6 +67,9 @@ function validateCommand(state, command, actor = {}) {
       }
       if (state.turn.movementRemaining <= 0) {
         return error('movement-exhausted', 'No movement remains');
+      }
+      if (!isPositionAdjacentToPlayer(state, actor.playerNumber, position)) {
+        return error('illegal-placement', '房間必須放在目前房間的相鄰出口');
       }
       try {
         drawFirstLegalRoom(state.map, ROOM_DEFINITIONS, { position, rotation });

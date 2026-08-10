@@ -10,6 +10,15 @@ function getPlayerPosition(state, playerNumber) {
   return state.map.playerPositions?.[playerNumber] || null;
 }
 
+function isPositionAdjacentToPlayer(state, playerNumber, position) {
+  const currentTileId = getPlayerPosition(state, playerNumber);
+  const currentTile = findTile(state, currentTileId);
+  if (!currentTile || !position) {
+    return false;
+  }
+  return Math.abs(currentTile.position.x - position.x) + Math.abs(currentTile.position.y - position.y) === 1;
+}
+
 function findTile(state, tileId) {
   return state.map.tiles.find((tile) => tile.id === tileId) || null;
 }
@@ -98,5 +107,6 @@ module.exports = {
   applyMoveIntent,
   getPlayerPosition,
   getReachableMoves,
+  isPositionAdjacentToPlayer,
   shouldStopAfterEntering,
 };

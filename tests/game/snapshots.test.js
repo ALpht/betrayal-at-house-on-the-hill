@@ -165,6 +165,20 @@ test('private movement snapshot exposes anonymous legal room placements without 
   assert.equal(JSON.stringify(snapshot).includes('roomDeck'), false);
 });
 
+test('only the active player receives exploration placement options', () => {
+  const state = createFixture();
+  const entrance = ROOM_DEFINITIONS.find((room) => room.id === 'entrance');
+  state.map = placeRoom(
+    createMapState(['hallway']),
+    entrance,
+    { position: { x: 0, y: 0 }, rotation: 0 },
+  );
+  state.map.playerPositions = { 1: 'entrance', 2: 'entrance' };
+
+  const inactive = createPrivateSnapshot(state, { role: 'player', playerNumber: 2 });
+  assert.deepEqual(inactive.private.movement.explorationPlacements, []);
+});
+
 test('createPrivateSnapshot rejects unknown players and redacts tokens', () => {
   const state = createFixture();
   state.players[0].private.reconnectToken = 'player-token';
