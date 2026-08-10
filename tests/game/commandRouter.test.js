@@ -106,6 +106,28 @@ test('host pause preserves the current phase and accepts a missing payload', () 
   assert.equal(resume.state.turn.phase, GAME_PHASES.HAUNT);
 });
 
+test('host cannot pause an already paused game', () => {
+  const state = makeState();
+  state.turn.phase = GAME_PHASES.HAUNT;
+  const harness = createHarness(state);
+  const first = harness.dispatch({
+    type: 'host:pause',
+    requestId: 'pause-once',
+    baseRevision: 0,
+  }, { role: 'host' });
+
+  const second = harness.dispatch({
+    type: 'host:pause',
+    requestId: 'pause-twice',
+    baseRevision: 1,
+  }, { role: 'host' });
+
+  assert.equal(first.ok, true);
+  assert.equal(second.ok, false);
+  assert.equal(second.error.code, 'invalid-phase');
+  assert.equal(harness.getState().turn.previousPhase, GAME_PHASES.HAUNT);
+});
+
 test('dispatch rejects stale requests without committing or emitting', () => {
   const harness = createHarness();
   const before = JSON.parse(JSON.stringify(harness.getState()));

@@ -67,8 +67,8 @@ function validateCommand(state, command, actor = {}) {
   }
 
   if (command.type === 'host:pause') {
-    if (state.turn.phase === GAME_PHASES.ENDED) {
-      return error('invalid-phase', '遊戲結束後不可暫停。');
+    if (state.turn.phase === GAME_PHASES.ENDED || state.turn.phase === GAME_PHASES.PAUSED || state.pause.active) {
+      return error('invalid-phase', '目前階段不可暫停。');
     }
     return { valid: true, command };
   }
