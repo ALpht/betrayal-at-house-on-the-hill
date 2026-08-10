@@ -1,0 +1,132 @@
+const assert = require('node:assert/strict');
+const test = require('node:test');
+
+const {
+  createGameState,
+  cloneGameState,
+} = require('../../src/game/gameState');
+const { createPublicSnapshot } = require('../../src/game/publicSnapshot');
+const { createPrivateSnapshot } = require('../../src/game/privateSnapshot');
+
+function createFixture() {
+  const state = createGameState({
+    room: { code: 'LAN', targetPlayerCount: 3, reconnectToken: 'room-secret' },
+    players: [
+      { seat: 0, playerNumber: 1, characterId: 'madeline', connected: true },
+      { seat: 1, playerNumber: 2, characterId: 'ox', connected: true },
+    ],
+  });
+  state.players[0].private = {
+    cards: [{ id: 'revolver', secret: 'card-secret' }],
+    hauntSecret: { objective: 'secret-objective' },
+  };
+  state.players[1].private = {
+    cards: [{ id: 'knife', secret: 'other-card-secret' }],
+  };
+  state.turn = {
+    order: [1, 2],
+    activePlayerNumber: 1,
+    phase: 'EXPLORATION',
+    movementRemaining: 3,
+    pendingInteraction: null,
+  };
+  state.map = {
+    tiles: [{ id: 'entrance', floor: 'ground' }],
+    connections: [{ from: 'entrance', to: 'hall' }],
+    explored: ['entrance'],
+  };
+  state.decks = {
+    room: ['room-1', 'room-2'],
+    event: ['event-1'],
+    item: [],
+    omen: ['omen-1', 'omen-2', 'omen-3'],
+  };
+  state.haunt = {
+    triggered: false,
+    traitorRevealed: false,
+    traitorPlayerNumber: 1,
+    scenarioId: 'scenario-1',
+    publicReveal: { title: '公開徵兆' },
+    privateByPlayerNumber: {
+      1: { role: 'traitor', objective: 'secret-objective' },
+      2: { role: 'survivor', rule: 'secret-rule' },
+    },
+  };
+  state.pause = { active: true, reason: 'host' };
+  state.latestPublicLog = {
+    type: 'room-explored',
+    summary: '玩家探索了入口大廳',
+  };
+  state.revision = 7;
+  return state;
+}
+
+test('createPublicSnapshot hides private data and unrevealed traitor', () => {
+  const state = createFixture();
+  const snapshot = createPublicSnapshot(state);
+
+  assert.deepEqual(snapshot.room, { code: 'LAN', targetPlayerCount: 3 });
+  assert.deepEqual(snapshot.players[0], {
+    seat: 0,
+    playerNumber: 1,
+    characterId: 'madeline',
+    connected: true,
+    controlState: 'uncontrolled',
+  });
+  assert.equal(snapshot.players[0].private, undefined);
+  assert.equal(snapshot.haunt.traitorPlayerNumber, undefined);
+  assert.equal(snapshot.haunt.privateByPlayerNumber, undefined);
+  assert.deepEqual(snapshot.decks, {
+    room: { remaining: 2 },
+    event: { remaining: 1 },
+    item: { remaining: 0 },
+    omen: { remaining: 3 },
+  });
+  assert.equal(snapshot.revision, 7);
+  assert.deepEqual(snapshot.latestPublicLog, state.latestPublicLog);
+  assert.equal(JSON.stringify(snapshot).includes('room-secret'), false);
+  assert.equal(JSON.stringify(snapshot).includes('secret-objective'), false);
+});
+
+test('createPublicSnapshot reveals traitor only after public reveal', () => {
+  const state = createFixture();
+  state.haunt.traitorRevealed = true;
+
+  assert.equal(createPublicSnapshot(state).haunt.traitorPlayerNumber, 1);
+});
+
+test('createPrivateSnapshot isolates player secrets and host receives none', () => {
+  const state = createFixture();
+  const playerSnapshot = createPrivateSnapshot(state, { role: 'player', playerNumber: 1 });
+  const hostSnapshot = createPrivateSnapshot(state, { role: 'host' });
+
+  assert.deepEqual(playerSnapshot.private, {
+    playerNumber: 1,
+    data: state.players[0].private,
+    haunt: state.haunt.privateByPlayerNumber[1],
+  });
+  assert.equal(JSON.stringify(playerSnapshot).includes('other-card-secret'), false);
+  assert.equal(hostSnapshot.private, undefined);
+  assert.equal(JSON.stringify(hostSnapshot).includes('secret-objective'), false);
+});
+
+test('createPrivateSnapshot rejects unknown players and redacts tokens', () => {
+  const state = createFixture();
+  state.players[0].private.reconnectToken = 'player-token';
+
+  assert.throws(
+    () => createPrivateSnapshot(state, { role: 'player', playerNumber: 99 }),
+    /不存在的玩家/,
+  );
+  assert.equal(JSON.stringify(createPrivateSnapshot(state, { role: 'player', playerNumber: 1 })).includes('player-token'), false);
+});
+
+test('snapshot creation does not mutate input state', () => {
+  const state = createFixture();
+  const before = cloneGameState(state);
+
+  createPublicSnapshot(state);
+  createPrivateSnapshot(state, { role: 'player', playerNumber: 1 });
+
+  assert.deepEqual(state, before);
+});
