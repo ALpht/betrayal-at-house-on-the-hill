@@ -337,7 +337,8 @@ test('card commands reject wrong actors, phases, and client-supplied outcomes wi
   const invalidPhaseState = JSON.parse(JSON.stringify(state));
   invalidPhaseState.turn.phase = GAME_PHASES.LOBBY;
   const invalidPhaseBefore = JSON.parse(JSON.stringify(invalidPhaseState));
-  const invalidPhase = createHarness(invalidPhaseState).dispatch(
+  const invalidPhaseHarness = createHarness(invalidPhaseState);
+  const invalidPhase = invalidPhaseHarness.dispatch(
     command('game:draw-card', { cardType: 'event' }),
     { playerNumber: 1 },
   );
@@ -345,8 +346,9 @@ test('card commands reject wrong actors, phases, and client-supplied outcomes wi
   assert.equal(wrongPlayer.error.code, 'not-active-player');
   assert.equal(tampered.error.code, 'tampered-card-result');
   assert.equal(invalidPhase.error.code, 'invalid-phase');
-  assert.deepEqual(invalidPhaseState, invalidPhaseBefore);
-  assert.equal(invalidPhaseState.revision, invalidPhaseBefore.revision);
+  assert.deepEqual(invalidPhaseHarness.getState(), invalidPhaseBefore);
+  assert.equal(invalidPhaseHarness.getState().revision, invalidPhaseBefore.revision);
+  assert.equal(invalidPhaseHarness.events.length, 0);
   assert.deepEqual(harness.getState(), before);
   assert.equal(harness.getState().revision, 0);
 });
