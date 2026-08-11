@@ -10,6 +10,9 @@ function loadHostApp() {
   const elements = {
     '[data-join-url]': { textContent: '' },
     '[data-map]': { textContent: '' },
+    '[data-decks]': { textContent: '' },
+    '[data-pending]': { textContent: '' },
+    '[data-combat]': { textContent: '' },
     '[data-state]': { textContent: '' },
     '[data-status]': { textContent: '' },
   };
@@ -66,4 +69,40 @@ test('Host UI renders the public explored map from a game snapshot', () => {
 
   assert.match(elements['[data-map]'].textContent, /entrance/);
   assert.match(elements['[data-map]'].textContent, /玩家 1/);
+});
+
+test('Host UI renders public deck, pending-interaction, and combat summaries without card text', () => {
+  const { elements, handlers } = loadHostApp();
+
+  handlers.message({
+    type: 'game:state:public',
+    payload: {
+      decks: {
+        room: { remaining: 3 },
+        event: { draw: 2, discard: 1 },
+        item: { draw: 1, discard: 0 },
+        omen: { draw: 1, discard: 2 },
+      },
+      turn: { pendingInteraction: { type: 'combat-target', targetPlayerNumber: 2 } },
+      combat: {
+        latestResult: {
+          attackerPlayerNumber: 1,
+          targetPlayerNumber: 2,
+          attackerTotal: 7,
+          defenderTotal: 4,
+          damage: 3,
+        },
+      },
+      map: { tiles: [], connections: [] },
+      players: [],
+    },
+  });
+
+  assert.match(elements['[data-decks]'].textContent, /房間牌堆：3/);
+  assert.match(elements['[data-decks]'].textContent, /事件牌：抽牌 2、棄牌 1/);
+  assert.match(elements['[data-pending]'].textContent, /選擇玩家 2/);
+  assert.match(elements['[data-combat]'].textContent, /玩家 1/);
+  assert.match(elements['[data-combat]'].textContent, /傷害 3/);
+  assert.equal(JSON.stringify(elements).includes('只有持有人能讀取的效果文字'), false);
+  assert.equal(JSON.stringify(elements).includes('item-secret-weapon'), false);
 });

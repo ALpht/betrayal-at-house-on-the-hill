@@ -5,6 +5,7 @@ const test = require('node:test');
 const { io: createClient } = require('socket.io-client');
 
 const serverModule = require('../../server');
+const { createGameState } = require('../../src/game/gameState');
 
 function createStartedRuntime(options = {}) {
   const runtime = serverModule.composeServer(options);
@@ -143,12 +144,19 @@ async function createStartedGame(runtime) {
 
   const identities = [];
   let initialPrivateSnapshots = [];
+  let initialPublicSnapshots = [];
   for (let index = 0; index < players.length; index += 1) {
     const player = players[index];
     const initialPromises = index === players.length - 1
       ? players.map((entry) => waitForEnvelope(
         entry,
         (message) => message.type === 'game:state:private' && message.requestId === 'join-3',
+      ))
+      : null;
+    const initialPublicPromises = index === players.length - 1
+      ? sockets.map((entry) => waitForEnvelope(
+        entry,
+        (message) => message.type === 'game:state:public' && message.requestId === 'join-3',
       ))
       : null;
     const identityPromise = waitForEnvelope(
@@ -163,10 +171,18 @@ async function createStartedGame(runtime) {
     identities.push(await identityPromise);
     if (initialPromises) {
       initialPrivateSnapshots = await Promise.all(initialPromises);
+      initialPublicSnapshots = await Promise.all(initialPublicPromises);
     }
   }
 
-  return { host, identities, initialPrivateSnapshots, players, sockets };
+  return {
+    host,
+    identities,
+    initialPrivateSnapshots,
+    initialPublicSnapshots,
+    players,
+    sockets,
+  };
 }
 
 test('host and player page routes return HTML', async () => {
@@ -704,6 +720,117 @@ test('registered Host socket can pause through the game command envelope', async
     const snapshot = await publicPromise;
     assert.equal(snapshot.payload.pause.active, true);
     assert.equal(snapshot.payload.turn.phase, 'PAUSED');
+  } finally {
+    await Promise.all(game ? game.sockets.map(closeClient) : []);
+    await runtime.stop();
+  }
+});
+
+test('Socket.IO gives each player only its own private cards and keeps card IDs out of public snapshots', async () => {
+  const runtime = await createStartedRuntime({
+    transport: {
+      gameStateFactory(options) {
+        const state = createGameState(options);
+        state.players[0].private.cards = [{
+          id: 'item-player-one',
+          name: '玩家一的私密卡牌',
+          description: '玩家一的私密文字',
+        }];
+        state.players[1].private.cards = [{
+          id: 'omen-player-two',
+          name: '玩家二的私密卡牌',
+          description: '玩家二的私密文字',
+        }];
+        return state;
+      },
+    },
+  });
+  let game;
+
+  try {
+    game = await createStartedGame(runtime);
+    const publicSnapshot = game.initialPublicSnapshots[0].payload;
+    const firstPrivate = game.initialPrivateSnapshots[0].payload;
+    const secondPrivate = game.initialPrivateSnapshots[1].payload;
+
+    assert.deepEqual(firstPrivate.private.data.cards, [{
+      id: 'item-player-one',
+      name: '玩家一的私密卡牌',
+      description: '玩家一的私密文字',
+    }]);
+    assert.deepEqual(secondPrivate.private.data.cards, [{
+      id: 'omen-player-two',
+      name: '玩家二的私密卡牌',
+      description: '玩家二的私密文字',
+    }]);
+    assert.notDeepEqual(firstPrivate.private.data.cards, secondPrivate.private.data.cards);
+    assert.equal(JSON.stringify(publicSnapshot).includes('item-player-one'), false);
+    assert.equal(JSON.stringify(publicSnapshot).includes('omen-player-two'), false);
+    assert.equal(JSON.stringify(publicSnapshot).includes('玩家一的私密文字'), false);
+    assert.equal(JSON.stringify(publicSnapshot).includes('玩家二的私密文字'), false);
+  } finally {
+    await Promise.all(game ? game.sockets.map(closeClient) : []);
+    await runtime.stop();
+  }
+});
+
+test('rejected card and combat commands do not broadcast a state revision', async () => {
+  const runtime = await createStartedRuntime();
+  let game;
+
+  try {
+    game = await createStartedGame(runtime);
+    const cardRejection = waitForEnvelope(
+      game.players[0],
+      (message) => message.type === 'error:rejected' && message.requestId === 'reject-card',
+    );
+    const cardNoBroadcast = Promise.all(game.sockets.filter((socket) => socket !== game.players[0]).map(
+      (socket) => waitForNoEnvelope(socket, (message) => message.requestId === 'reject-card'),
+    ));
+    game.players[0].emit('message', {
+      type: 'game:command',
+      requestId: 'reject-card',
+      payload: {
+        type: 'game:draw-card',
+        baseRevision: 0,
+        payload: { cardId: 'forged-card', total: 99 },
+      },
+    });
+    const cardError = await cardRejection;
+    await cardNoBroadcast;
+    assert.equal(cardError.payload.code, 'no-pending-interaction');
+
+    const combatRejection = waitForEnvelope(
+      game.players[0],
+      (message) => message.type === 'error:rejected' && message.requestId === 'reject-combat',
+    );
+    const combatNoBroadcast = Promise.all(game.sockets.filter((socket) => socket !== game.players[0]).map(
+      (socket) => waitForNoEnvelope(socket, (message) => message.requestId === 'reject-combat'),
+    ));
+    game.players[0].emit('message', {
+      type: 'game:command',
+      requestId: 'reject-combat',
+      payload: {
+        type: 'game:combat:resolve',
+        baseRevision: 0,
+        payload: { dice: [2, 2], damage: 99 },
+      },
+    });
+    const combatError = await combatRejection;
+    await combatNoBroadcast;
+    assert.equal(combatError.payload.code, 'invalid-phase');
+
+    const successfulState = waitForEnvelope(
+      game.host,
+      (message) => message.type === 'game:state:public' && message.requestId === 'valid-after-rejections',
+    );
+    game.players[0].emit('message', {
+      type: 'game:command',
+      requestId: 'valid-after-rejections',
+      payload: { type: 'turn:pass', baseRevision: 0, payload: {} },
+    });
+    const state = await successfulState;
+    assert.equal(state.payload.revision, 1);
   } finally {
     await Promise.all(game ? game.sockets.map(closeClient) : []);
     await runtime.stop();

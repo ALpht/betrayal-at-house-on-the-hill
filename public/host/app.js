@@ -3,7 +3,10 @@
   const state = document.querySelector('[data-state]');
   const map = document.querySelector('[data-map]');
   const joinUrl = document.querySelector('[data-join-url]');
-  const roleLabel = document.body.dataset.role === 'host' ? '主機頁面' : '頁面';
+  const decks = document.querySelector('[data-decks]');
+  const pending = document.querySelector('[data-pending]');
+  const combat = document.querySelector('[data-combat]');
+  const roleLabel = document.body.dataset.role === 'host' ? '主持人' : '使用者';
 
   function updateStatus(message) {
     status.textContent = message;
@@ -14,7 +17,7 @@
     if (joinUrl && value && Object.prototype.hasOwnProperty.call(value, 'joinUrl')) {
       joinUrl.textContent = value.joinUrl
         ? `玩家加入網址：${value.joinUrl}`
-        : '玩家加入網址：找不到區域網路 IPv4 位址';
+        : '玩家加入網址：等待偵測可用的 LAN IPv4 位址。';
     }
   }
 
@@ -28,6 +31,53 @@
       ...tiles.map((tile) => `房間 ${tile.id}（${tile.floor}）`),
       ...players.map((player) => `玩家 ${player.playerNumber}：${player.location || '未知'}`),
     ].join('\n');
+  }
+
+  function renderDecks(value) {
+    if (!decks) {
+      return;
+    }
+    const summary = value?.decks;
+    if (!summary) {
+      decks.textContent = '牌堆資料尚未同步。';
+      return;
+    }
+    decks.textContent = [
+      `房間牌堆：${summary.room?.remaining ?? 0}`,
+      `事件牌：抽牌 ${summary.event?.draw ?? 0}、棄牌 ${summary.event?.discard ?? 0}`,
+      `物品牌：抽牌 ${summary.item?.draw ?? 0}、棄牌 ${summary.item?.discard ?? 0}`,
+      `預兆牌：抽牌 ${summary.omen?.draw ?? 0}、棄牌 ${summary.omen?.discard ?? 0}`,
+    ].join('；');
+  }
+
+  function renderPending(value) {
+    if (!pending) {
+      return;
+    }
+    const interaction = value?.turn?.pendingInteraction;
+    if (!interaction) {
+      pending.textContent = '目前沒有待處理互動。';
+      return;
+    }
+    if (interaction.type === 'haunt-roll') {
+      pending.textContent = '待處理互動：Haunt Roll。';
+      return;
+    }
+    if (interaction.type === 'combat-target') {
+      pending.textContent = `待處理互動：選擇玩家 ${interaction.targetPlayerNumber}。`;
+      return;
+    }
+    pending.textContent = '待處理互動：抽牌。';
+  }
+
+  function renderCombat(value) {
+    if (!combat) {
+      return;
+    }
+    const result = value?.combat?.latestResult;
+    combat.textContent = result
+      ? `戰鬥結果：玩家 ${result.attackerPlayerNumber} 對玩家 ${result.targetPlayerNumber}；攻擊 ${result.attackerTotal}、防禦 ${result.defenderTotal}、傷害 ${result.damage}。`
+      : '尚無戰鬥結果。';
   }
 
   updateStatus(`正在將${roleLabel}連線到房間傳輸層…`);
@@ -51,6 +101,9 @@
 
     if (envelope.type === 'game:state:public') {
       renderMap(envelope.payload);
+      renderDecks(envelope.payload);
+      renderPending(envelope.payload);
+      renderCombat(envelope.payload);
     }
 
     updateStatus(`${roleLabel}收到 ${envelope.type} 訊息。`);

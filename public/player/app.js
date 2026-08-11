@@ -3,9 +3,30 @@
   const state = document.querySelector('[data-state]');
   const location = document.querySelector('[data-location]');
   const movement = document.querySelector('[data-movement]');
+  const cards = document.querySelector('[data-cards]');
+  const interaction = document.querySelector('[data-interaction]');
+  const combat = document.querySelector('[data-combat]');
   const actions = document.querySelector('[data-actions]');
   let currentRevision = 0;
-  const roleLabel = document.body.dataset.role === 'player' ? '玩家頁面' : '頁面';
+  const roleLabel = document.body.dataset.role === 'player' ? '玩家' : '使用者';
+
+  function escapeHtml(value) {
+    return String(value || '').replace(/[&<>'"]/g, (character) => ({
+      '&': '&amp;',
+      '<': '&lt;',
+      '>': '&gt;',
+      "'": '&#39;',
+      '"': '&quot;',
+    }[character]));
+  }
+
+  function cardTypeLabel(cardType) {
+    return {
+      event: '事件',
+      item: '物品',
+      omen: '預兆',
+    }[cardType] || '卡牌';
+  }
 
   function updateStatus(message) {
     status.textContent = message;
@@ -28,24 +49,124 @@
         .map((move) => `可前往：${move.tileId}`)
         .join('、');
     }
-    if (actions) {
-      currentRevision = value.revision ?? currentRevision;
-      const moveButtons = (data.reachableMoves || []).map((move) => (
-        `<button type="button" data-command="move:step" data-tile-id="${move.tileId}">前往 ${move.tileId}</button>`
-      ));
-      if (data.canConfirm) {
-        moveButtons.push('<button type="button" data-command="move:confirm">確認移動</button>');
-      }
-      if (data.canRegret) {
-        moveButtons.push('<button type="button" data-command="move:regret">退回起點</button>');
-      }
-      (data.explorationPlacements || []).forEach((placement) => {
-        moveButtons.push(
-          `<button type="button" data-command="move:explore" data-x="${placement.position.x}" data-y="${placement.position.y}" data-rotation="${placement.rotation}">探索（${placement.position.x}, ${placement.position.y}）</button>`,
-        );
-      });
-      actions.innerHTML = moveButtons.join('');
+  }
+
+  function renderCards(value) {
+    if (!cards) {
+      return;
     }
+    const heldCards = value?.private?.data?.cards || [];
+    cards.innerHTML = heldCards.length === 0
+      ? '<p>尚未持有卡牌。</p>'
+      : `<ul>${heldCards.map((card) => (
+        `<li><strong>${escapeHtml(card.name || card.type || '未命名卡牌')}</strong>`
+          + `${card.description ? `<span>${escapeHtml(card.description)}</span>` : ''}</li>`
+      )).join('')}</ul>`;
+  }
+
+  function renderInteraction(value) {
+    if (!interaction) {
+      return;
+    }
+    const pending = value?.turn?.pendingInteraction;
+    const legalActions = value?.private?.legalActions || [];
+    const draw = legalActions.find((action) => action.type === 'game:draw-card');
+    if (pending?.type === 'haunt-roll') {
+      interaction.textContent = '待處理互動：請執行 Haunt Roll。';
+      return;
+    }
+    if (draw) {
+      interaction.textContent = `待處理互動：可抽取${cardTypeLabel(draw.cardType)}牌。`;
+      return;
+    }
+    if (pending?.type === 'combat-target') {
+      interaction.textContent = `待處理互動：已選擇玩家 ${pending.targetPlayerNumber}。`;
+      return;
+    }
+    interaction.textContent = '目前沒有待處理互動。';
+  }
+
+  function renderCombat(value) {
+    if (!combat) {
+      return;
+    }
+    const result = value?.combat?.latestResult;
+    combat.textContent = result
+      ? `戰鬥結果：玩家 ${result.attackerPlayerNumber} 對玩家 ${result.targetPlayerNumber}；攻擊 ${result.attackerTotal}、防禦 ${result.defenderTotal}、傷害 ${result.damage}。`
+      : '尚無戰鬥結果。';
+  }
+
+  function renderActions(value) {
+    if (!actions) {
+      return;
+    }
+    const data = value?.private?.movement || {};
+    const buttons = (data.reachableMoves || []).map((move) => (
+      `<button type="button" data-command="move:step" data-tile-id="${escapeHtml(move.tileId)}">前往 ${escapeHtml(move.tileId)}</button>`
+    ));
+    if (data.canConfirm) {
+      buttons.push('<button type="button" data-command="move:confirm">確認移動</button>');
+    }
+    if (data.canRegret) {
+      buttons.push('<button type="button" data-command="move:regret">退回起點</button>');
+    }
+    (data.explorationPlacements || []).forEach((placement) => {
+      buttons.push(
+        `<button type="button" data-command="move:explore" data-x="${placement.position.x}" data-y="${placement.position.y}" data-rotation="${placement.rotation}">探索（${placement.position.x}, ${placement.position.y}）</button>`,
+      );
+    });
+    (value?.private?.legalActions || []).forEach((action) => {
+      if (action.type === 'game:draw-card') {
+        buttons.push(`<button type="button" data-command="game:draw-card">抽取${cardTypeLabel(action.cardType)}牌</button>`);
+      }
+      if (action.type === 'game:resolve-haunt-roll') {
+        buttons.push('<button type="button" data-command="game:resolve-haunt-roll">進行 Haunt Roll</button>');
+      }
+      if (action.type === 'game:combat:select-target') {
+        buttons.push(`<button type="button" data-command="game:combat:select-target" data-target-player-number="${action.targetPlayerNumber}">選擇玩家 ${action.targetPlayerNumber}</button>`);
+      }
+      if (action.type === 'game:combat:resolve') {
+        buttons.push('<button type="button" data-command="game:combat:resolve">結算戰鬥</button>');
+      }
+    });
+    actions.innerHTML = buttons.join('');
+  }
+
+  function renderPrivateState(value) {
+    currentRevision = value.revision ?? currentRevision;
+    renderMovement(value);
+    renderCards(value);
+    renderInteraction(value);
+    renderCombat(value);
+    renderActions(value);
+  }
+
+  function commandDetails(commandType, target) {
+    if (commandType === 'move:step') {
+      return {
+        requestId: `move-step-${target.dataset.tileId}`,
+        payload: { tileId: target.dataset.tileId },
+      };
+    }
+    if (commandType === 'move:explore') {
+      return {
+        requestId: `move-explore-${target.dataset.x}-${target.dataset.y}-${target.dataset.rotation}`,
+        payload: {
+          position: { x: Number(target.dataset.x), y: Number(target.dataset.y) },
+          rotation: Number(target.dataset.rotation),
+        },
+      };
+    }
+    if (commandType === 'game:combat:select-target') {
+      return {
+        requestId: `combat-select-target-${target.dataset.targetPlayerNumber}`,
+        payload: { targetPlayerNumber: Number(target.dataset.targetPlayerNumber) },
+      };
+    }
+    return {
+      requestId: commandType.replace('game:', '').replaceAll(':', '-'),
+      payload: {},
+    };
   }
 
   updateStatus(`正在將${roleLabel}連線到房間傳輸層…`);
@@ -59,26 +180,14 @@
       if (!commandType) {
         return;
       }
-      const payload = commandType === 'move:step'
-        ? { tileId: target.dataset.tileId }
-        : commandType === 'move:explore'
-          ? {
-            position: { x: Number(target.dataset.x), y: Number(target.dataset.y) },
-            rotation: Number(target.dataset.rotation),
-          }
-          : {};
-      const requestId = commandType === 'move:step'
-        ? `move-step-${target.dataset.tileId}`
-        : commandType === 'move:explore'
-          ? `move-explore-${target.dataset.x}-${target.dataset.y}-${target.dataset.rotation}`
-          : commandType.replace(':', '-');
+      const details = commandDetails(commandType, target);
       socket.emit('message', {
         type: 'game:command',
-        requestId,
+        requestId: details.requestId,
         payload: {
           type: commandType,
           baseRevision: currentRevision,
-          payload,
+          payload: details.payload,
         },
       });
     });
@@ -100,7 +209,7 @@
     }
 
     if (envelope.type === 'game:state:private') {
-      renderMovement(envelope.payload);
+      renderPrivateState(envelope.payload);
     }
 
     updateStatus(`${roleLabel}收到 ${envelope.type} 訊息。`);

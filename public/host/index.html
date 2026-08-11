@@ -14,6 +14,18 @@
       <p data-status>正在連線到共享房間傳輸層…</p>
       <pre data-state>目前尚未收到房間狀態。</pre>
       <section data-map aria-label="公開地圖"></section>
+      <section class="game-panel" aria-label="牌堆摘要">
+        <h2>牌堆摘要</h2>
+        <p data-decks>牌堆資料尚未同步。</p>
+      </section>
+      <section class="game-panel" aria-label="待處理互動">
+        <h2>待處理互動</h2>
+        <p data-pending>目前沒有待處理互動。</p>
+      </section>
+      <section class="game-panel" aria-label="戰鬥結果">
+        <h2>戰鬥結果</h2>
+        <p data-combat>尚無戰鬥結果。</p>
+      </section>
     </main>
     <script src="/socket.io/socket.io.js"></script>
     <script src="/host/app.js"></script>

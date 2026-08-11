@@ -18,6 +18,9 @@ function loadPlayerApp() {
     },
     '[data-location]': { textContent: '' },
     '[data-movement]': { textContent: '' },
+    '[data-cards]': { textContent: '', innerHTML: '' },
+    '[data-interaction]': { textContent: '', innerHTML: '' },
+    '[data-combat]': { textContent: '', innerHTML: '' },
     '[data-state]': { textContent: '' },
     '[data-status]': { textContent: '' },
   };
@@ -96,4 +99,93 @@ test('Player UI renders its location and movement actions from private snapshot'
       payload: { position: { x: 0, y: -1 }, rotation: 0 },
     },
   }]);
+});
+
+test('Player UI renders private cards and combat controls, then sends intent-only commands', () => {
+  const { elements, emitted, handlers, listeners } = loadPlayerApp();
+
+  handlers.message({
+    type: 'game:state:private',
+    payload: {
+      revision: 8,
+      turn: { pendingInteraction: { type: 'haunt-roll' } },
+      combat: {
+        latestResult: {
+          attackerPlayerNumber: 1,
+          targetPlayerNumber: 2,
+          attackerTotal: 7,
+          defenderTotal: 4,
+          damage: 3,
+        },
+      },
+      private: {
+        data: {
+          cards: [{
+            id: 'item-secret-weapon',
+            type: 'item',
+            name: '祕密武器',
+            description: '只有持有人能讀取的效果文字',
+          }],
+        },
+        legalActions: [
+          { type: 'game:draw-card', cardType: 'omen' },
+          { type: 'game:resolve-haunt-roll' },
+          { type: 'game:combat:select-target', targetPlayerNumber: 2 },
+          { type: 'game:combat:resolve' },
+        ],
+        movement: {
+          location: 'gallery',
+          reachableMoves: [],
+          canConfirm: false,
+          canRegret: false,
+          explorationPlacements: [],
+        },
+      },
+    },
+  });
+
+  assert.match(elements['[data-cards]'].innerHTML, /祕密武器/);
+  assert.match(elements['[data-cards]'].innerHTML, /只有持有人能讀取的效果文字/);
+  assert.match(elements['[data-interaction]'].textContent, /Haunt Roll/);
+  assert.match(elements['[data-combat]'].textContent, /玩家 1/);
+  assert.match(elements['[data-combat]'].textContent, /傷害 3/);
+  assert.match(elements['[data-actions]'].innerHTML, /抽取預兆牌/);
+  assert.match(elements['[data-actions]'].innerHTML, /選擇玩家 2/);
+  assert.match(elements['[data-actions]'].innerHTML, /結算戰鬥/);
+
+  listeners.click({ target: { dataset: { command: 'game:draw-card' } } });
+  listeners.click({ target: { dataset: { command: 'game:resolve-haunt-roll' } } });
+  listeners.click({ target: {
+    dataset: { command: 'game:combat:select-target', targetPlayerNumber: '2' },
+  } });
+  listeners.click({ target: { dataset: { command: 'game:combat:resolve' } } });
+
+  assert.deepEqual(JSON.parse(JSON.stringify(emitted.slice(0, 4))), [
+    ['message', {
+      type: 'game:command',
+      requestId: 'draw-card',
+      payload: { type: 'game:draw-card', baseRevision: 8, payload: {} },
+    }],
+    ['message', {
+      type: 'game:command',
+      requestId: 'resolve-haunt-roll',
+      payload: { type: 'game:resolve-haunt-roll', baseRevision: 8, payload: {} },
+    }],
+    ['message', {
+      type: 'game:command',
+      requestId: 'combat-select-target-2',
+      payload: {
+        type: 'game:combat:select-target',
+        baseRevision: 8,
+        payload: { targetPlayerNumber: 2 },
+      },
+    }],
+    ['message', {
+      type: 'game:command',
+      requestId: 'combat-resolve',
+      payload: { type: 'game:combat:resolve', baseRevision: 8, payload: {} },
+    }],
+  ]);
+  assert.equal(JSON.stringify(emitted).includes('item-secret-weapon'), false);
+  assert.equal(JSON.stringify(emitted).includes('只有持有人能讀取的效果文字'), false);
 });

@@ -14,7 +14,19 @@
       <pre data-state>目前尚未收到房間狀態。</pre>
       <p data-location>目前位置：尚未加入</p>
       <p data-movement>尚無可移動位置</p>
-      <p data-actions aria-label="移動操作"></p>
+      <section class="game-panel" aria-label="持有卡牌">
+        <h2>持有卡牌</h2>
+        <div data-cards>尚未持有卡牌。</div>
+      </section>
+      <section class="game-panel" aria-label="待處理互動">
+        <h2>待處理互動</h2>
+        <p data-interaction>目前沒有待處理互動。</p>
+      </section>
+      <section class="game-panel" aria-label="戰鬥結果">
+        <h2>戰鬥結果</h2>
+        <p data-combat>尚無戰鬥結果。</p>
+      </section>
+      <p data-actions aria-label="遊戲操作"></p>
     </main>
     <script src="/socket.io/socket.io.js"></script>
     <script src="/player/app.js"></script>

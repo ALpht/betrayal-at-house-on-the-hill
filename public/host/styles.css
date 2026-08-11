@@ -33,3 +33,17 @@ pre {
   background: rgba(255, 255, 255, 0.08);
   overflow: auto;
 }
+
+.game-panel,
+[data-map] {
+  margin-top: 1rem;
+  padding: 1rem;
+  border: 1px solid rgba(185, 165, 255, 0.35);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.game-panel h2 {
+  margin-top: 0;
+  font-size: 1rem;
+}

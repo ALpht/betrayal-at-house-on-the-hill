@@ -31,6 +31,9 @@ function createSocketServer(httpServer, options = {}) {
     serveClient: true,
   });
   const roomCommands = createRoomCommands();
+  const gameStateFactory = typeof options.gameStateFactory === 'function'
+    ? options.gameStateFactory
+    : createGameState;
   let gameState = null;
   let gameRouter = null;
 
@@ -40,7 +43,7 @@ function createSocketServer(httpServer, options = {}) {
       return;
     }
 
-    gameState = createGameState({ room, players: room.players });
+    gameState = gameStateFactory({ room, players: room.players });
     const entrance = ROOM_DEFINITIONS.find((definition) => definition.id === 'entrance');
     const map = createMapState(['gallery', 'hallway', 'staircase', 'basement']);
     gameState.map = placeRoom(map, entrance, { position: { x: 0, y: 0 }, rotation: 0 });

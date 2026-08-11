@@ -33,3 +33,40 @@ pre {
   background: rgba(255, 255, 255, 0.08);
   overflow: auto;
 }
+
+.game-panel,
+[data-actions] {
+  margin-top: 1rem;
+  padding: 1rem;
+  border: 1px solid rgba(143, 216, 255, 0.35);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.game-panel h2 {
+  margin-top: 0;
+  font-size: 1rem;
+}
+
+[data-cards] ul {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0;
+  padding-left: 1.25rem;
+}
+
+[data-cards] span {
+  display: block;
+  margin-top: 0.25rem;
+  color: #b9dff3;
+}
+
+button {
+  margin: 0.25rem;
+  padding: 0.5rem 0.75rem;
+  border: 0;
+  border-radius: 8px;
+  background: #1976a6;
+  color: #fff;
+  cursor: pointer;
+}
