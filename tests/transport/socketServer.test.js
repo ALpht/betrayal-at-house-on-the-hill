@@ -784,6 +784,11 @@ test('rejected card and combat commands do not broadcast a state revision', asyn
       game.players[0],
       (message) => message.type === 'error:rejected' && message.requestId === 'reject-card',
     );
+    const cardSenderNoState = waitForNoEnvelope(
+      game.players[0],
+      (message) => message.requestId === 'reject-card'
+        && (message.type === 'game:state:public' || message.type === 'game:state:private'),
+    );
     const cardNoBroadcast = Promise.all(game.sockets.filter((socket) => socket !== game.players[0]).map(
       (socket) => waitForNoEnvelope(socket, (message) => message.requestId === 'reject-card'),
     ));
@@ -797,12 +802,17 @@ test('rejected card and combat commands do not broadcast a state revision', asyn
       },
     });
     const cardError = await cardRejection;
-    await cardNoBroadcast;
+    await Promise.all([cardSenderNoState, cardNoBroadcast]);
     assert.equal(cardError.payload.code, 'no-pending-interaction');
 
     const combatRejection = waitForEnvelope(
       game.players[0],
       (message) => message.type === 'error:rejected' && message.requestId === 'reject-combat',
+    );
+    const combatSenderNoState = waitForNoEnvelope(
+      game.players[0],
+      (message) => message.requestId === 'reject-combat'
+        && (message.type === 'game:state:public' || message.type === 'game:state:private'),
     );
     const combatNoBroadcast = Promise.all(game.sockets.filter((socket) => socket !== game.players[0]).map(
       (socket) => waitForNoEnvelope(socket, (message) => message.requestId === 'reject-combat'),
@@ -817,7 +827,7 @@ test('rejected card and combat commands do not broadcast a state revision', asyn
       },
     });
     const combatError = await combatRejection;
-    await combatNoBroadcast;
+    await Promise.all([combatSenderNoState, combatNoBroadcast]);
     assert.equal(combatError.payload.code, 'invalid-phase');
 
     const successfulState = waitForEnvelope(

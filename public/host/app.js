@@ -5,6 +5,7 @@
   const joinUrl = document.querySelector('[data-join-url]');
   const decks = document.querySelector('[data-decks]');
   const pending = document.querySelector('[data-pending]');
+  const publicLog = document.querySelector('[data-public-log]');
   const combat = document.querySelector('[data-combat]');
   const roleLabel = document.body.dataset.role === 'host' ? '主持人' : '使用者';
 
@@ -60,7 +61,7 @@
       return;
     }
     if (interaction.type === 'haunt-roll') {
-      pending.textContent = '待處理互動：Haunt Roll。';
+      pending.textContent = '待處理互動：作祟檢定（Haunt Roll）。';
       return;
     }
     if (interaction.type === 'combat-target') {
@@ -68,6 +69,13 @@
       return;
     }
     pending.textContent = '待處理互動：抽牌。';
+  }
+
+  function renderPublicLog(value) {
+    if (!publicLog) {
+      return;
+    }
+    publicLog.textContent = value?.latestPublicLog?.summary || '尚無公開事件。';
   }
 
   function renderCombat(value) {
@@ -103,6 +111,7 @@
       renderMap(envelope.payload);
       renderDecks(envelope.payload);
       renderPending(envelope.payload);
+      renderPublicLog(envelope.payload);
       renderCombat(envelope.payload);
     }
 

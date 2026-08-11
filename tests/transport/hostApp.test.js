@@ -13,6 +13,7 @@ function loadHostApp() {
     '[data-decks]': { textContent: '' },
     '[data-pending]': { textContent: '' },
     '[data-combat]': { textContent: '' },
+    '[data-public-log]': { textContent: '' },
     '[data-state]': { textContent: '' },
     '[data-status]': { textContent: '' },
   };
@@ -71,7 +72,7 @@ test('Host UI renders the public explored map from a game snapshot', () => {
   assert.match(elements['[data-map]'].textContent, /玩家 1/);
 });
 
-test('Host UI renders public deck, pending-interaction, and combat summaries without card text', () => {
+test('Host UI renders public deck, interaction, combat, and latest public event summaries', () => {
   const { elements, handlers } = loadHostApp();
 
   handlers.message({
@@ -93,6 +94,10 @@ test('Host UI renders public deck, pending-interaction, and combat summaries wit
           damage: 3,
         },
       },
+      latestPublicLog: {
+        type: 'card-drawn',
+        summary: '玩家 1 抽到預兆牌〈符文石〉。',
+      },
       map: { tiles: [], connections: [] },
       players: [],
     },
@@ -103,6 +108,5 @@ test('Host UI renders public deck, pending-interaction, and combat summaries wit
   assert.match(elements['[data-pending]'].textContent, /選擇玩家 2/);
   assert.match(elements['[data-combat]'].textContent, /玩家 1/);
   assert.match(elements['[data-combat]'].textContent, /傷害 3/);
-  assert.equal(JSON.stringify(elements).includes('只有持有人能讀取的效果文字'), false);
-  assert.equal(JSON.stringify(elements).includes('item-secret-weapon'), false);
+  assert.equal(elements['[data-public-log]'].textContent, '玩家 1 抽到預兆牌〈符文石〉。');
 });

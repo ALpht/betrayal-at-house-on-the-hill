@@ -71,8 +71,13 @@
     const pending = value?.turn?.pendingInteraction;
     const legalActions = value?.private?.legalActions || [];
     const draw = legalActions.find((action) => action.type === 'game:draw-card');
+    const canResolveHauntRoll = legalActions.some(
+      (action) => action.type === 'game:resolve-haunt-roll',
+    );
     if (pending?.type === 'haunt-roll') {
-      interaction.textContent = '待處理互動：請執行 Haunt Roll。';
+      interaction.textContent = canResolveHauntRoll
+        ? '待處理互動：請進行作祟檢定（Haunt Roll）。'
+        : '其他玩家正在進行作祟檢定（Haunt Roll），請稍候。';
       return;
     }
     if (draw) {
@@ -120,7 +125,7 @@
         buttons.push(`<button type="button" data-command="game:draw-card">抽取${cardTypeLabel(action.cardType)}牌</button>`);
       }
       if (action.type === 'game:resolve-haunt-roll') {
-        buttons.push('<button type="button" data-command="game:resolve-haunt-roll">進行 Haunt Roll</button>');
+        buttons.push('<button type="button" data-command="game:resolve-haunt-roll">進行作祟檢定</button>');
       }
       if (action.type === 'game:combat:select-target') {
         buttons.push(`<button type="button" data-command="game:combat:select-target" data-target-player-number="${action.targetPlayerNumber}">選擇玩家 ${action.targetPlayerNumber}</button>`);

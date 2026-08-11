@@ -146,10 +146,14 @@ test('Player UI renders private cards and combat controls, then sends intent-onl
 
   assert.match(elements['[data-cards]'].innerHTML, /祕密武器/);
   assert.match(elements['[data-cards]'].innerHTML, /只有持有人能讀取的效果文字/);
-  assert.match(elements['[data-interaction]'].textContent, /Haunt Roll/);
+  assert.equal(
+    elements['[data-interaction]'].textContent,
+    '待處理互動：請進行作祟檢定（Haunt Roll）。',
+  );
   assert.match(elements['[data-combat]'].textContent, /玩家 1/);
   assert.match(elements['[data-combat]'].textContent, /傷害 3/);
   assert.match(elements['[data-actions]'].innerHTML, /抽取預兆牌/);
+  assert.match(elements['[data-actions]'].innerHTML, />進行作祟檢定<\/button>/);
   assert.match(elements['[data-actions]'].innerHTML, /選擇玩家 2/);
   assert.match(elements['[data-actions]'].innerHTML, /結算戰鬥/);
 
@@ -188,4 +192,34 @@ test('Player UI renders private cards and combat controls, then sends intent-onl
   ]);
   assert.equal(JSON.stringify(emitted).includes('item-secret-weapon'), false);
   assert.equal(JSON.stringify(emitted).includes('只有持有人能讀取的效果文字'), false);
+});
+
+test('Player UI shows a non-actionable Haunt waiting message without the private legal action', () => {
+  const { elements, handlers } = loadPlayerApp();
+
+  handlers.message({
+    type: 'game:state:private',
+    payload: {
+      revision: 8,
+      turn: { pendingInteraction: { type: 'haunt-roll' } },
+      private: {
+        legalActions: [],
+        movement: {
+          reachableMoves: [],
+          canConfirm: false,
+          canRegret: false,
+          explorationPlacements: [],
+        },
+      },
+    },
+  });
+
+  assert.equal(
+    elements['[data-interaction]'].textContent,
+    '其他玩家正在進行作祟檢定（Haunt Roll），請稍候。',
+  );
+  assert.equal(
+    elements['[data-actions]'].innerHTML.includes('data-command="game:resolve-haunt-roll"'),
+    false,
+  );
 });
