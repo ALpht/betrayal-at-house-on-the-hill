@@ -1,4 +1,8 @@
 const { GAME_PHASES } = require('./gamePhase');
+const { EVENT_CARDS } = require('../data/cards/event');
+const { ITEM_CARDS } = require('../data/cards/item');
+const { OMEN_CARDS } = require('../data/cards/omen');
+const { createDeckState } = require('./decks');
 
 function cloneGameState(state) {
   return JSON.parse(JSON.stringify(state));
@@ -55,9 +59,11 @@ function createGameState(options = {}) {
     },
     decks: {
       room: [],
-      event: [],
-      item: [],
-      omen: [],
+      ...createDeckState({
+        event: EVENT_CARDS,
+        item: ITEM_CARDS,
+        omen: OMEN_CARDS,
+      }),
     },
     haunt: {
       triggered: false,

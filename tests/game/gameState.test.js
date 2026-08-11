@@ -2,6 +2,7 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 
 const { GAME_PHASES } = require('../../src/game/gamePhase');
+const { getDeckSummary } = require('../../src/game/decks');
 const {
   cloneGameState,
   createGameState,
@@ -41,7 +42,12 @@ test('createGameState returns a serializable server-authoritative initial shape'
     explored: [],
     playerPositions: {},
   });
-  assert.deepEqual(state.decks, { room: [], event: [], item: [], omen: [] });
+  assert.deepEqual(state.decks.room, []);
+  assert.deepEqual(getDeckSummary(state.decks), {
+    event: { draw: 2, discard: 0 },
+    item: { draw: 1, discard: 0 },
+    omen: { draw: 1, discard: 0 },
+  });
   assert.deepEqual(state.haunt, {
     triggered: false,
     traitorPlayerNumber: null,

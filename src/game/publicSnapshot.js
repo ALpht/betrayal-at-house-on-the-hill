@@ -1,4 +1,5 @@
 const { cloneGameState } = require('./gameState');
+const { getDeckSummary } = require('./decks');
 
 function pick(source, keys) {
   return Object.fromEntries(keys
@@ -71,9 +72,7 @@ function createPublicSnapshot(state) {
     map: publicMap(source.map),
     decks: {
       room: createDeckSummary(source.decks.room),
-      event: createDeckSummary(source.decks.event),
-      item: createDeckSummary(source.decks.item),
-      omen: createDeckSummary(source.decks.omen),
+      ...getDeckSummary(source.decks),
     },
     haunt: {
       triggered: Boolean(source.haunt.triggered),

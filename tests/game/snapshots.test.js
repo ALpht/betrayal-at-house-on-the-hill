@@ -42,9 +42,9 @@ function createFixture() {
   };
   state.decks = {
     room: ['room-1', 'room-2'],
-    event: ['event-1'],
-    item: [],
-    omen: ['omen-1', 'omen-2', 'omen-3'],
+    event: { draw: ['event-1'], discard: ['event-discarded'] },
+    item: { draw: [], discard: [] },
+    omen: { draw: ['omen-1', 'omen-2', 'omen-3'], discard: [] },
   };
   state.haunt = {
     triggered: false,
@@ -85,9 +85,9 @@ test('createPublicSnapshot hides private data and unrevealed traitor', () => {
   assert.equal(snapshot.haunt.privateByPlayerNumber, undefined);
   assert.deepEqual(snapshot.decks, {
     room: { remaining: 2 },
-    event: { remaining: 1 },
-    item: { remaining: 0 },
-    omen: { remaining: 3 },
+    event: { draw: 1, discard: 1 },
+    item: { draw: 0, discard: 0 },
+    omen: { draw: 3, discard: 0 },
   });
   assert.deepEqual(snapshot.map.tiles[0], {
     id: 'entrance',
@@ -99,6 +99,33 @@ test('createPublicSnapshot hides private data and unrevealed traitor', () => {
   assert.deepEqual(snapshot.latestPublicLog, state.latestPublicLog);
   assert.equal(JSON.stringify(snapshot).includes('room-secret'), false);
   assert.equal(JSON.stringify(snapshot).includes('secret-objective'), false);
+});
+
+test('createPublicSnapshot 公開預設卡牌堆的抽牌與棄牌數量，不公開卡牌內容', () => {
+  const state = createGameState();
+  state.decks.event.discard.push({ id: 'private-event-card', description: '事件私密文字' });
+  state.decks.item.discard.push({ id: 'private-item-card', description: '物品牌私密文字' });
+  state.decks.omen.discard.push({ id: 'private-omen-card', description: '預兆私密文字' });
+
+  const snapshot = createPublicSnapshot(state);
+
+  assert.deepEqual(snapshot.decks, {
+    room: { remaining: 0 },
+    event: { draw: 2, discard: 1 },
+    item: { draw: 1, discard: 1 },
+    omen: { draw: 1, discard: 1 },
+  });
+  const serialized = JSON.stringify(snapshot.decks);
+  for (const privateValue of [
+    'private-event-card',
+    '事件私密文字',
+    'private-item-card',
+    '物品牌私密文字',
+    'private-omen-card',
+    '預兆私密文字',
+  ]) {
+    assert.equal(serialized.includes(privateValue), false);
+  }
 });
 
 test('createPublicSnapshot reveals traitor only after public reveal', () => {
