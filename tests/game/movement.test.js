@@ -86,6 +86,25 @@ test('entering a stop tile marks the pending move as immediate stop', () => {
   );
 });
 
+test('entering any card tile marks the pending move as immediate stop', async (t) => {
+  for (const cardType of ['event', 'item', 'omen']) {
+    await t.test(cardType, () => {
+      const state = makeState();
+      state.map.tiles[1].icons = [cardType];
+
+      const next = applyMoveIntent(state, 1, 'hallway');
+
+      assert.deepEqual(shouldStopAfterEntering(next.map.tiles[1]), {
+        stop: true,
+        reason: 'card-draw',
+      });
+      assert.equal(next.turn.pendingMove.currentTileId, 'hallway');
+      assert.equal(next.turn.pendingMove.immediateStop, true);
+      assert.deepEqual(getReachableMoves(next, 1), []);
+    });
+  }
+});
+
 test('applyMoveIntent rejects unreachable and over-budget targets without mutation', () => {
   const state = makeState();
   const before = JSON.parse(JSON.stringify(state));
