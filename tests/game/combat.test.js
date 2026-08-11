@@ -87,6 +87,37 @@ test('戰鬥使用伺服器特質與骰子計算總值，並對目標力量套�
   assert.deepEqual(state, before);
 });
 
+test('私人 Item 戰鬥加成會改變伺服器計算的總值與傷害', () => {
+  const withoutItem = makeCombatState();
+  const withItem = makeCombatState();
+  withItem.players[0].private.cards = [{
+    id: 'item-secret-weapon',
+    type: 'item',
+    name: '祕密武器',
+    description: '戰鬥時增加力量。',
+    effect: { kind: 'combat-bonus', trait: 'might', amount: 2 },
+  }];
+
+  const unboosted = resolveCombat(withoutItem, 1, 2, randomValues([0, 0, 0, 0]));
+  const boosted = resolveCombat(withItem, 1, 2, randomValues([0, 0, 0, 0]));
+
+  assert.deepEqual(unboosted.result, {
+    attackerPlayerNumber: 1,
+    targetPlayerNumber: 2,
+    attackerTotal: 4,
+    defenderTotal: 3,
+    damage: 1,
+  });
+  assert.deepEqual(boosted.result, {
+    attackerPlayerNumber: 1,
+    targetPlayerNumber: 2,
+    attackerTotal: 6,
+    defenderTotal: 3,
+    damage: 3,
+  });
+  assert.equal(boosted.state.players[1].private.traits.might, 0);
+});
+
 test('戰鬥拒絕不合法目標且不改動輸入狀態', () => {
   const state = makeCombatState();
   const before = cloneGameState(state);
