@@ -16,6 +16,12 @@ function getCardTypeForTile(tile) {
   return ['event', 'item', 'omen'].find((type) => icons.includes(type)) || null;
 }
 
+function hasDrawableCard(state, cardType) {
+  return CARD_TYPES.has(cardType)
+    && Array.isArray(state.decks?.[cardType]?.draw)
+    && state.decks[cardType].draw.length > 0;
+}
+
 function getLegalCardActions(state, playerNumber) {
   const pending = state.turn?.pendingInteraction;
   if (state.turn?.phase !== 'EXPLORATION'
@@ -24,7 +30,7 @@ function getLegalCardActions(state, playerNumber) {
     return [];
   }
 
-  if (pending.type === 'card-draw' && CARD_TYPES.has(pending.cardType)) {
+  if (pending.type === 'card-draw' && hasDrawableCard(state, pending.cardType)) {
     return [{ type: 'game:draw-card', cardType: pending.cardType }];
   }
   if (pending.type === 'haunt-roll') {
@@ -64,6 +70,9 @@ function publicCardEvent(card) {
 function resolveDrawnCard(state, playerNumber, cardType, randomInt) {
   if (!CARD_TYPES.has(cardType)) {
     throw cardResolutionError('unknown-deck-type', '未知的卡牌牌堆類型');
+  }
+  if (!hasDrawableCard(state, cardType)) {
+    throw cardResolutionError('empty-deck', '卡牌牌堆已無可抽取的卡牌');
   }
 
   const next = cloneGameState(state);
@@ -125,6 +134,7 @@ function resolveHauntRoll(state, playerNumber, randomInt) {
 module.exports = {
   getCardTypeForTile,
   getLegalCardActions,
+  hasDrawableCard,
   resolveDrawnCard,
   resolveHauntRoll,
 };

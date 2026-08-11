@@ -1,4 +1,5 @@
 const { cloneGameState } = require('./gameState');
+const { getCardTypeForTile } = require('./cardResolution');
 
 function movementError(code, message) {
   const error = new Error(message);
@@ -36,10 +37,11 @@ function getNeighborIds(state, tileId) {
 }
 
 function shouldStopAfterEntering(tile) {
-  const stop = Array.isArray(tile?.icons) && tile.icons.includes('stop');
+  const tileStop = Array.isArray(tile?.icons) && tile.icons.includes('stop');
+  const cardType = getCardTypeForTile(tile);
   return {
-    stop,
-    reason: stop ? 'tile-stop' : null,
+    stop: tileStop || Boolean(cardType),
+    reason: tileStop ? 'tile-stop' : (cardType ? 'card-draw' : null),
   };
 }
 

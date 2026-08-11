@@ -233,6 +233,92 @@ test('entering a card room creates a server-computed draw interaction that stops
   assert.deepEqual(harness.getState(), before);
 });
 
+test('entering a card room during a multi-step path forces confirmation before another destination', () => {
+  const state = makeState();
+  state.map = {
+    tiles: [
+      { id: 'entrance', icons: [], position: { x: 0, y: 0 } },
+      { id: 'gallery', icons: ['omen'], position: { x: 1, y: 0 } },
+      { id: 'hallway', icons: [], position: { x: 2, y: 0 } },
+    ],
+    connections: [
+      { from: 'entrance', to: 'gallery' },
+      { from: 'gallery', to: 'hallway' },
+    ],
+    explored: ['entrance', 'gallery', 'hallway'],
+    playerPositions: { 1: 'entrance', 2: 'entrance' },
+  };
+  state.turn.movementRemaining = 3;
+  const harness = createHarness(state);
+
+  const enteredCardRoom = harness.dispatch(command('move:step', { tileId: 'gallery' }), { playerNumber: 1 });
+  const passedThrough = harness.dispatch(command('move:step', { tileId: 'hallway' }, 1), { playerNumber: 1 });
+  const confirmed = harness.dispatch(command('move:confirm', {}, 1), { playerNumber: 1 });
+
+  assert.equal(enteredCardRoom.ok, true);
+  assert.equal(enteredCardRoom.state.turn.pendingMove.currentTileId, 'gallery');
+  assert.equal(enteredCardRoom.state.turn.pendingMove.immediateStop, true);
+  assert.equal(passedThrough.ok, false);
+  assert.equal(passedThrough.error.code, 'pending-move');
+  assert.equal(confirmed.ok, true);
+  assert.equal(confirmed.state.map.playerPositions[1], 'gallery');
+  assert.deepEqual(confirmed.state.turn.pendingInteraction, {
+    type: 'card-draw',
+    playerNumber: 1,
+    cardType: 'omen',
+  });
+});
+
+test('entering a card room with an empty deck does not block the turn', () => {
+  const state = makeState();
+  state.map = {
+    tiles: [
+      { id: 'entrance', icons: [], position: { x: 0, y: 0 } },
+      { id: 'gallery', icons: ['event'], position: { x: 1, y: 0 } },
+    ],
+    connections: [{ from: 'entrance', to: 'gallery' }],
+    explored: ['entrance', 'gallery'],
+    playerPositions: { 1: 'entrance', 2: 'entrance' },
+  };
+  state.decks.event.draw = [];
+  state.turn.movementRemaining = 1;
+  const harness = createHarness(state);
+
+  const stepped = harness.dispatch(command('move:step', { tileId: 'gallery' }), { playerNumber: 1 });
+  const confirmed = harness.dispatch(command('move:confirm', {}, 1), { playerNumber: 1 });
+  const passed = harness.dispatch(command('turn:pass', {}, 2), { playerNumber: 1 });
+
+  assert.equal(stepped.ok, true);
+  assert.equal(confirmed.ok, true);
+  assert.equal(confirmed.state.turn.pendingInteraction, null);
+  assert.equal(passed.ok, true);
+  assert.equal(passed.state.turn.activePlayerNumber, 2);
+});
+
+test('an empty pending card draw rejects safely and is cleared when the turn passes', () => {
+  const state = makeState();
+  state.decks.event.draw = [];
+  state.turn.pendingInteraction = {
+    type: 'card-draw',
+    playerNumber: 1,
+    cardType: 'event',
+  };
+  const harness = createHarness(state);
+  const before = JSON.parse(JSON.stringify(state));
+
+  const rejected = harness.dispatch(command('game:draw-card', { cardType: 'event' }), { playerNumber: 1 });
+
+  assert.equal(rejected.ok, false);
+  assert.equal(rejected.error.code, 'empty-deck');
+  assert.deepEqual(harness.getState(), before);
+
+  const passed = harness.dispatch(command('turn:pass'), { playerNumber: 1 });
+
+  assert.equal(passed.ok, true);
+  assert.equal(passed.state.turn.pendingInteraction, null);
+  assert.equal(passed.state.turn.activePlayerNumber, 2);
+});
+
 test('card commands reject wrong actors, phases, and client-supplied outcomes without mutation', () => {
   const state = makeState();
   state.turn.pendingInteraction = { type: 'card-draw', playerNumber: 1, cardType: 'event' };
@@ -250,6 +336,7 @@ test('card commands reject wrong actors, phases, and client-supplied outcomes wi
   }), { playerNumber: 1 });
   const invalidPhaseState = JSON.parse(JSON.stringify(state));
   invalidPhaseState.turn.phase = GAME_PHASES.LOBBY;
+  const invalidPhaseBefore = JSON.parse(JSON.stringify(invalidPhaseState));
   const invalidPhase = createHarness(invalidPhaseState).dispatch(
     command('game:draw-card', { cardType: 'event' }),
     { playerNumber: 1 },
@@ -258,6 +345,8 @@ test('card commands reject wrong actors, phases, and client-supplied outcomes wi
   assert.equal(wrongPlayer.error.code, 'not-active-player');
   assert.equal(tampered.error.code, 'tampered-card-result');
   assert.equal(invalidPhase.error.code, 'invalid-phase');
+  assert.deepEqual(invalidPhaseState, invalidPhaseBefore);
+  assert.equal(invalidPhaseState.revision, invalidPhaseBefore.revision);
   assert.deepEqual(harness.getState(), before);
   assert.equal(harness.getState().revision, 0);
 });

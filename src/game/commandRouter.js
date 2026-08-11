@@ -7,6 +7,7 @@ const { ROOM_DEFINITIONS } = require('../data/rooms');
 const { drawFirstLegalRoom } = require('./roomPlacement');
 const {
   getCardTypeForTile,
+  hasDrawableCard,
   resolveDrawnCard,
   resolveHauntRoll,
 } = require('./cardResolution');
@@ -58,7 +59,7 @@ function resolveCommand(state, command, randomInt) {
     const enteredTileId = next.map.playerPositions[command.actorPlayerNumber];
     const enteredTile = next.map.tiles.find((tile) => tile.id === enteredTileId);
     const cardType = getCardTypeForTile(enteredTile);
-    if (cardType) {
+    if (cardType && hasDrawableCard(next, cardType)) {
       next.turn.pendingInteraction = {
         type: 'card-draw',
         playerNumber: command.actorPlayerNumber,
@@ -71,6 +72,10 @@ function resolveCommand(state, command, randomInt) {
     Object.assign(next, regretted);
     event = { type: 'move:regretted', requestId: command.requestId };
   } else if (command.type === 'turn:pass') {
+    const pending = next.turn.pendingInteraction;
+    if (pending?.type === 'card-draw' && !hasDrawableCard(next, pending.cardType)) {
+      next.turn.pendingInteraction = null;
+    }
     next.turn.activePlayerNumber = nextPlayerNumber(next);
     next.turn.movementRemaining = 0;
     event = { type: 'turn:passed', requestId: command.requestId };

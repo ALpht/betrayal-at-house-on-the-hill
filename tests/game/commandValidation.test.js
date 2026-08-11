@@ -115,3 +115,23 @@ test('validateCommand accepts host resume only while paused', () => {
   assert.equal(result.valid, true);
 });
 
+test('validateCommand rejects an empty pending card deck without mutation', () => {
+  const state = makeState();
+  state.turn.pendingInteraction = {
+    type: 'card-draw',
+    playerNumber: 1,
+    cardType: 'event',
+  };
+  state.decks.event.draw = [];
+  const before = JSON.parse(JSON.stringify(state));
+
+  const result = validateCommand(
+    state,
+    command('game:draw-card', { cardType: 'event' }),
+    { playerNumber: 1 },
+  );
+
+  assert.equal(result.valid, false);
+  assert.equal(result.error.code, 'empty-deck');
+  assert.deepEqual(state, before);
+});

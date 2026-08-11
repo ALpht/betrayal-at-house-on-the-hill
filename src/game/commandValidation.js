@@ -2,6 +2,7 @@ const { GAME_PHASES } = require('./gamePhase');
 const { getReachableMoves, isPositionAdjacentToPlayer } = require('./movement');
 const { ROOM_DEFINITIONS } = require('../data/rooms');
 const { drawFirstLegalRoom } = require('./roomPlacement');
+const { hasDrawableCard } = require('./cardResolution');
 
 const TURN_PHASES = new Set([
   GAME_PHASES.EXPLORATION,
@@ -30,6 +31,13 @@ function hasOnlyPayloadKeys(payload, allowedKeys) {
     return false;
   }
   return Object.keys(payload).every((key) => allowedKeys.has(key));
+}
+
+function isEmptyPendingCardDraw(state, playerNumber) {
+  const pending = state.turn.pendingInteraction;
+  return pending?.type === 'card-draw'
+    && pending.playerNumber === playerNumber
+    && !hasDrawableCard(state, pending.cardType);
 }
 
 function validateCommand(state, command, actor = {}) {
@@ -70,6 +78,9 @@ function validateCommand(state, command, actor = {}) {
     if (command.type === 'game:draw-card') {
       if (pending.type !== 'card-draw') {
         return error('no-pending-card-draw', '目前沒有待抽取的卡牌');
+      }
+      if (!hasDrawableCard(state, pending.cardType)) {
+        return error('empty-deck', '卡牌牌堆已無可抽取的卡牌');
       }
       if (!hasOnlyPayloadKeys(command.payload, new Set(['cardType']))) {
         return error('tampered-card-result', '卡牌結果必須由伺服器決定');
@@ -150,7 +161,9 @@ function validateCommand(state, command, actor = {}) {
     return { valid: true, command };
   }
 
-  if (command.type === 'turn:pass' && state.turn.pendingInteraction?.playerNumber === actor.playerNumber) {
+  if (command.type === 'turn:pass'
+    && state.turn.pendingInteraction?.playerNumber === actor.playerNumber
+    && !isEmptyPendingCardDraw(state, actor.playerNumber)) {
     return error('pending-interaction', '請先完成目前的卡牌互動');
   }
 

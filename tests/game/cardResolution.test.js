@@ -95,3 +95,21 @@ test('合法卡牌動作只提供給目前玩家的伺服器待處理互動', ()
     { type: 'game:resolve-haunt-roll' },
   ]);
 });
+
+test('empty card decks do not offer draw actions and reject without input mutation', () => {
+  const state = makeState();
+  state.decks.event.draw = [];
+  state.turn.pendingInteraction = {
+    type: 'card-draw',
+    playerNumber: 1,
+    cardType: 'event',
+  };
+  const before = cloneGameState(state);
+
+  assert.deepEqual(getLegalCardActions(state, 1), []);
+  assert.throws(
+    () => resolveDrawnCard(state, 1, 'event'),
+    (error) => error.code === 'empty-deck',
+  );
+  assert.deepEqual(state, before);
+});
