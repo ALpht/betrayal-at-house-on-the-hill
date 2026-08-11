@@ -5,6 +5,11 @@ const { applyMoveIntent } = require('./movement');
 const { confirmPendingMove, regretPendingMove } = require('./pendingMove');
 const { ROOM_DEFINITIONS } = require('../data/rooms');
 const { drawFirstLegalRoom } = require('./roomPlacement');
+const {
+  getCardTypeForTile,
+  resolveDrawnCard,
+  resolveHauntRoll,
+} = require('./cardResolution');
 
 function nextPlayerNumber(state) {
   const order = state.turn.order;
@@ -12,7 +17,28 @@ function nextPlayerNumber(state) {
   return order[(index + 1) % order.length] ?? null;
 }
 
-function resolveCommand(state, command) {
+function resolveCommand(state, command, randomInt) {
+  if (command.type === 'game:draw-card') {
+    const resolved = resolveDrawnCard(
+      state,
+      command.actorPlayerNumber,
+      state.turn.pendingInteraction.cardType,
+      randomInt,
+    );
+    return {
+      state: resolved.state,
+      event: { ...resolved.event, requestId: command.requestId },
+    };
+  }
+
+  if (command.type === 'game:resolve-haunt-roll') {
+    const resolved = resolveHauntRoll(state, command.actorPlayerNumber, randomInt);
+    return {
+      state: resolved.state,
+      event: { ...resolved.event, requestId: command.requestId },
+    };
+  }
+
   const next = cloneGameState(state);
   let event;
 
@@ -29,6 +55,16 @@ function resolveCommand(state, command) {
   } else if (command.type === 'move:confirm') {
     const confirmed = confirmPendingMove(next, command.actorPlayerNumber);
     Object.assign(next, confirmed);
+    const enteredTileId = next.map.playerPositions[command.actorPlayerNumber];
+    const enteredTile = next.map.tiles.find((tile) => tile.id === enteredTileId);
+    const cardType = getCardTypeForTile(enteredTile);
+    if (cardType) {
+      next.turn.pendingInteraction = {
+        type: 'card-draw',
+        playerNumber: command.actorPlayerNumber,
+        cardType,
+      };
+    }
     event = { type: 'move:confirmed', requestId: command.requestId };
   } else if (command.type === 'move:regret') {
     const regretted = regretPendingMove(next, command.actorPlayerNumber);
@@ -59,7 +95,7 @@ function resolveCommand(state, command) {
   return { state: next, event };
 }
 
-function createCommandRouter({ getState, commit, emit }) {
+function createCommandRouter({ getState, commit, emit, randomInt }) {
   if (typeof getState !== 'function' || typeof commit !== 'function' || typeof emit !== 'function') {
     throw new TypeError('命令路由器需要 getState、commit 與 emit。');
   }
@@ -74,7 +110,7 @@ function createCommandRouter({ getState, commit, emit }) {
     const resolved = resolveCommand(current, {
       ...validation.command,
       actorPlayerNumber: actor.playerNumber,
-    });
+    }, randomInt);
     resolved.state.revision = current.revision + 1;
     commit(resolved.state);
     emit(resolved.event);

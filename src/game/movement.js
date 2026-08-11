@@ -44,6 +44,9 @@ function shouldStopAfterEntering(tile) {
 }
 
 function getReachableMoves(state, playerNumber) {
+  if (state.turn.pendingInteraction?.playerNumber === playerNumber) {
+    return [];
+  }
   if (state.turn.pendingMove?.playerNumber === playerNumber
     && state.turn.pendingMove.immediateStop) {
     return [];

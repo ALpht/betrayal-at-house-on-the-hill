@@ -38,6 +38,20 @@ function createHarness(state = makeState()) {
   return { events, getState: () => committedState, dispatch: router.dispatch };
 }
 
+function createHarnessWithRandom(state, randomInt) {
+  const events = [];
+  let committedState = state;
+  const router = createCommandRouter({
+    getState: () => committedState,
+    commit: (nextState) => {
+      committedState = nextState;
+    },
+    emit: (event) => events.push(event),
+    randomInt,
+  });
+  return { events, getState: () => committedState, dispatch: router.dispatch };
+}
+
 test('dispatch commits and emits a successful turn pass after revision increment', () => {
   const harness = createHarness();
   const result = harness.dispatch(command('turn:pass'), { playerNumber: 1 });
@@ -186,6 +200,88 @@ test('turn pass is rejected while the active player has an unconfirmed move', ()
   assert.equal(result.error.code, 'pending-move');
   assert.deepEqual(harness.getState(), before);
   assert.equal(harness.events.length, 0);
+});
+
+test('entering a card room creates a server-computed draw interaction that stops movement', () => {
+  const state = makeState();
+  state.map = {
+    tiles: [
+      { id: 'entrance', icons: [], position: { x: 0, y: 0 } },
+      { id: 'gallery', icons: ['omen'], position: { x: 1, y: 0 } },
+    ],
+    connections: [{ from: 'entrance', to: 'gallery' }],
+    explored: ['entrance', 'gallery'],
+    playerPositions: { 1: 'entrance', 2: 'entrance' },
+  };
+  state.turn.movementRemaining = 2;
+  const harness = createHarness(state);
+
+  const stepped = harness.dispatch(command('move:step', { tileId: 'gallery' }), { playerNumber: 1 });
+  const confirmed = harness.dispatch(command('move:confirm', {}, 1), { playerNumber: 1 });
+  const before = JSON.parse(JSON.stringify(harness.getState()));
+  const blocked = harness.dispatch(command('move:step', { tileId: 'entrance' }, 2), { playerNumber: 1 });
+
+  assert.equal(stepped.ok, true);
+  assert.equal(confirmed.ok, true);
+  assert.deepEqual(confirmed.state.turn.pendingInteraction, {
+    type: 'card-draw',
+    playerNumber: 1,
+    cardType: 'omen',
+  });
+  assert.equal(blocked.ok, false);
+  assert.equal(blocked.error.code, 'pending-interaction');
+  assert.deepEqual(harness.getState(), before);
+});
+
+test('card commands reject wrong actors, phases, and client-supplied outcomes without mutation', () => {
+  const state = makeState();
+  state.turn.pendingInteraction = { type: 'card-draw', playerNumber: 1, cardType: 'event' };
+  const harness = createHarness(state);
+  const before = JSON.parse(JSON.stringify(harness.getState()));
+
+  const wrongPlayer = harness.dispatch(command('game:draw-card', { cardType: 'event' }), { playerNumber: 2 });
+  const tampered = harness.dispatch(command('game:draw-card', {
+    cardType: 'event',
+    cardId: 'event-cold-hall',
+    dice: [2],
+    total: 2,
+    damage: 99,
+    effects: [{ kind: 'gain-trait' }],
+  }), { playerNumber: 1 });
+  const invalidPhaseState = JSON.parse(JSON.stringify(state));
+  invalidPhaseState.turn.phase = GAME_PHASES.LOBBY;
+  const invalidPhase = createHarness(invalidPhaseState).dispatch(
+    command('game:draw-card', { cardType: 'event' }),
+    { playerNumber: 1 },
+  );
+
+  assert.equal(wrongPlayer.error.code, 'not-active-player');
+  assert.equal(tampered.error.code, 'tampered-card-result');
+  assert.equal(invalidPhase.error.code, 'invalid-phase');
+  assert.deepEqual(harness.getState(), before);
+  assert.equal(harness.getState().revision, 0);
+});
+
+test('card commands resolve server-owned draws and Haunt Rolls', () => {
+  const state = makeState();
+  state.turn.pendingInteraction = { type: 'card-draw', playerNumber: 1, cardType: 'omen' };
+  const harness = createHarnessWithRandom(state, () => 2);
+
+  const drawn = harness.dispatch(command('game:draw-card', { cardType: 'omen' }), { playerNumber: 1 });
+  const rolled = harness.dispatch(command('game:resolve-haunt-roll', {}, 1), { playerNumber: 1 });
+
+  assert.equal(drawn.ok, true);
+  assert.equal(drawn.event.type, 'card-drawn');
+  assert.equal(drawn.state.players[0].private.cards[0].type, 'omen');
+  assert.deepEqual(drawn.state.turn.pendingInteraction, {
+    type: 'haunt-roll',
+    playerNumber: 1,
+    cardId: drawn.state.players[0].private.cards[0].id,
+  });
+  assert.equal(rolled.ok, true);
+  assert.deepEqual(rolled.state.haunt.lastRoll, { dice: [2], total: 2 });
+  assert.equal(rolled.state.turn.pendingInteraction, null);
+  assert.deepEqual(harness.events.map((event) => event.type), ['card-drawn', 'haunt-roll-resolved']);
 });
 
 test('move explore draws the first legal room and creates a pending move', () => {

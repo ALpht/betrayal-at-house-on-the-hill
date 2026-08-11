@@ -22,6 +22,16 @@ function isKnownActor(state, actor = {}) {
     && state.players.some((player) => player.playerNumber === actor.playerNumber);
 }
 
+function hasOnlyPayloadKeys(payload, allowedKeys) {
+  if (payload === undefined) {
+    return true;
+  }
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+    return false;
+  }
+  return Object.keys(payload).every((key) => allowedKeys.has(key));
+}
+
 function validateCommand(state, command, actor = {}) {
   if (!isKnownActor(state, actor)) {
     return error('invalid-actor', '無效的操作來源。');
@@ -44,6 +54,41 @@ function validateCommand(state, command, actor = {}) {
     return error('paused-game', '遊戲目前已暫停。');
   }
 
+  if (command.type === 'game:draw-card' || command.type === 'game:resolve-haunt-roll') {
+    if (state.turn.phase !== GAME_PHASES.EXPLORATION) {
+      return error('invalid-phase', '目前無法處理卡牌互動');
+    }
+    if (actor.playerNumber !== state.turn.activePlayerNumber) {
+      return error('not-active-player', '只有目前玩家可以處理卡牌互動');
+    }
+
+    const pending = state.turn.pendingInteraction;
+    if (!pending || pending.playerNumber !== actor.playerNumber) {
+      return error('no-pending-interaction', '目前沒有待處理的卡牌互動');
+    }
+
+    if (command.type === 'game:draw-card') {
+      if (pending.type !== 'card-draw') {
+        return error('no-pending-card-draw', '目前沒有待抽取的卡牌');
+      }
+      if (!hasOnlyPayloadKeys(command.payload, new Set(['cardType']))) {
+        return error('tampered-card-result', '卡牌結果必須由伺服器決定');
+      }
+      if (command.payload?.cardType !== undefined && command.payload.cardType !== pending.cardType) {
+        return error('invalid-card-type', '卡牌類型與目前互動不符');
+      }
+      return { valid: true, command };
+    }
+
+    if (pending.type !== 'haunt-roll') {
+      return error('no-pending-haunt-roll', '目前沒有待處理的 Haunt Roll');
+    }
+    if (!hasOnlyPayloadKeys(command.payload, new Set())) {
+      return error('tampered-card-result', 'Haunt Roll 結果必須由伺服器決定');
+    }
+    return { valid: true, command };
+  }
+
   if (command.type === 'move:step' || command.type === 'move:explore'
     || command.type === 'move:confirm' || command.type === 'move:regret') {
     if (state.turn.phase !== GAME_PHASES.EXPLORATION) {
@@ -51,6 +96,10 @@ function validateCommand(state, command, actor = {}) {
     }
     if (actor.playerNumber !== state.turn.activePlayerNumber) {
       return error('not-active-player', '只有目前玩家可以移動');
+    }
+
+    if (state.turn.pendingInteraction?.playerNumber === actor.playerNumber) {
+      return error('pending-interaction', '請先完成目前的卡牌互動');
     }
 
     if ((command.type === 'move:step' || command.type === 'move:explore')
@@ -99,6 +148,10 @@ function validateCommand(state, command, actor = {}) {
       return error('move-must-confirm', 'Immediate-stop movement must be confirmed');
     }
     return { valid: true, command };
+  }
+
+  if (command.type === 'turn:pass' && state.turn.pendingInteraction?.playerNumber === actor.playerNumber) {
+    return error('pending-interaction', '請先完成目前的卡牌互動');
   }
 
   if (command.type === 'turn:pass' && state.turn.pendingMove?.playerNumber === actor.playerNumber) {

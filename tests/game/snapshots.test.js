@@ -10,6 +10,7 @@ const { createPrivateSnapshot } = require('../../src/game/privateSnapshot');
 const { ROOM_DEFINITIONS } = require('../../src/data/rooms');
 const { createMapState } = require('../../src/game/mapState');
 const { placeRoom } = require('../../src/game/roomPlacement');
+const { ITEM_CARDS } = require('../../src/data/cards/item');
 
 function createFixture() {
   const state = createGameState({
@@ -144,6 +145,7 @@ test('createPrivateSnapshot isolates player secrets and host receives none', () 
     playerNumber: 1,
     data: state.players[0].private,
     haunt: state.haunt.privateByPlayerNumber[1],
+    legalActions: [],
     movement: {
       location: 'entrance',
       reachableMoves: [{ tileId: 'hall', cost: 1, stopReason: null }],
@@ -155,6 +157,50 @@ test('createPrivateSnapshot isolates player secrets and host receives none', () 
   assert.equal(JSON.stringify(playerSnapshot).includes('other-card-secret'), false);
   assert.equal(hostSnapshot.private, undefined);
   assert.equal(JSON.stringify(hostSnapshot).includes('secret-objective'), false);
+});
+
+test('卡牌標題與牌堆數量可公開，卡牌 ID 和文字僅提供給持有人', () => {
+  const state = createFixture();
+  state.players[0].private.cards = [ITEM_CARDS[0]];
+  state.latestPublicLog = {
+    type: 'card-drawn',
+    summary: `${ITEM_CARDS[0].type}: ${ITEM_CARDS[0].name}`,
+  };
+
+  const publicSnapshot = createPublicSnapshot(state);
+  const ownerSnapshot = createPrivateSnapshot(state, { role: 'player', playerNumber: 1 });
+  const otherSnapshot = createPrivateSnapshot(state, { role: 'player', playerNumber: 2 });
+  const hostSnapshot = createPrivateSnapshot(state, { role: 'host' });
+
+  assert.equal(publicSnapshot.latestPublicLog.summary.includes(ITEM_CARDS[0].name), true);
+  assert.equal(JSON.stringify(publicSnapshot).includes(ITEM_CARDS[0].id), false);
+  assert.equal(JSON.stringify(publicSnapshot).includes(ITEM_CARDS[0].description), false);
+  assert.deepEqual(ownerSnapshot.private.data.cards, [ITEM_CARDS[0]]);
+  assert.equal(JSON.stringify(otherSnapshot).includes(ITEM_CARDS[0].id), false);
+  assert.equal(JSON.stringify(otherSnapshot).includes(ITEM_CARDS[0].description), false);
+  assert.equal(JSON.stringify(hostSnapshot).includes(ITEM_CARDS[0].id), false);
+  assert.equal(JSON.stringify(hostSnapshot).includes(ITEM_CARDS[0].description), false);
+});
+
+test('card legal actions are private to the active player', () => {
+  const state = createFixture();
+  state.turn.pendingInteraction = {
+    type: 'card-draw',
+    playerNumber: 1,
+    cardType: 'omen',
+  };
+
+  const publicSnapshot = createPublicSnapshot(state);
+  const ownerSnapshot = createPrivateSnapshot(state, { role: 'player', playerNumber: 1 });
+  const otherSnapshot = createPrivateSnapshot(state, { role: 'player', playerNumber: 2 });
+
+  assert.equal(Object.hasOwn(publicSnapshot, 'legalActions'), false);
+  assert.deepEqual(ownerSnapshot.private.legalActions, [
+    { type: 'game:draw-card', cardType: 'omen' },
+  ]);
+  assert.deepEqual(otherSnapshot.private.legalActions, []);
+  assert.deepEqual(ownerSnapshot.private.movement.reachableMoves, []);
+  assert.deepEqual(ownerSnapshot.private.movement.explorationPlacements, []);
 });
 
 test('private movement snapshot exposes pending choices only to the requesting player', () => {
