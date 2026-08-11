@@ -11,8 +11,8 @@ const { placeRoom } = require('../../src/game/roomPlacement');
 function makeState() {
   const state = createGameState({
     players: [
-      { playerNumber: 1, connected: true },
-      { playerNumber: 2, connected: true },
+      { playerNumber: 1, characterId: 'brandon-jaspers', connected: true },
+      { playerNumber: 2, characterId: 'ox-bellows', connected: true },
     ],
   });
   state.turn.order = [1, 2];
@@ -65,22 +65,144 @@ test('dispatch commits and emits a successful turn pass after revision increment
   assert.equal(harness.events[0].requestId, 'turn:pass-request');
 });
 
-test('dispatch selects a valid combat target without trusting client outcomes', () => {
+test('dispatch stores a server-validated combat target confirmation', () => {
   const state = makeState();
   state.turn.phase = GAME_PHASES.COMBAT;
+  state.map.playerPositions = { 1: 'gallery', 2: 'gallery' };
   const harness = createHarness(state);
   const result = harness.dispatch(
-    command('turn:select-target', { targetPlayerNumber: 2 }),
+    command('game:combat:select-target', { targetPlayerNumber: 2 }),
     { playerNumber: 1 },
   );
 
   assert.equal(result.ok, true);
   assert.deepEqual(result.state.turn.pendingInteraction, {
     type: 'combat-target',
+    playerNumber: 1,
     targetPlayerNumber: 2,
   });
+  assert.equal(result.event.type, 'combat-target-selected');
   assert.equal(Object.hasOwn(result.state, 'dice'), false);
   assert.equal(Object.hasOwn(result.state, 'victory'), false);
+});
+
+test('dispatch resolves confirmed combat with server-owned totals and damage', () => {
+  const state = makeState();
+  state.turn.phase = GAME_PHASES.COMBAT;
+  state.map.playerPositions = { 1: 'gallery', 2: 'gallery' };
+  state.players[0].private.traits = { might: 4, speed: 3, sanity: 3, knowledge: 1 };
+  state.players[1].private.traits = { might: 3, speed: 2, sanity: 2, knowledge: 2 };
+  const harness = createHarnessWithRandom(state, (() => {
+    const values = [2, 1, 0, 1];
+    let index = 0;
+    return () => values[index++];
+  })());
+
+  const selected = harness.dispatch(
+    command('game:combat:select-target', { targetPlayerNumber: 2 }),
+    { playerNumber: 1 },
+  );
+  const resolved = harness.dispatch(
+    command('game:combat:resolve', {}, 1),
+    { playerNumber: 1 },
+  );
+
+  assert.equal(selected.ok, true);
+  assert.equal(resolved.ok, true);
+  assert.deepEqual(resolved.event, {
+    type: 'combat-resolved',
+    requestId: 'game:combat:resolve-request',
+    result: {
+      attackerPlayerNumber: 1,
+      targetPlayerNumber: 2,
+      attackerTotal: 7,
+      defenderTotal: 4,
+      damage: 3,
+    },
+  });
+  assert.equal(resolved.state.players[1].private.traits.might, 0);
+  assert.equal(resolved.state.turn.pendingInteraction, null);
+  assert.equal(resolved.state.revision, 2);
+});
+
+test('combat commands reject invalid authority and tampering without mutation or events', () => {
+  const cases = [
+    {
+      prepare: (state) => { state.turn.phase = GAME_PHASES.COMBAT; },
+      input: command('game:combat:select-target', { targetPlayerNumber: 9 }),
+      actor: { playerNumber: 1 },
+      code: 'invalid-target',
+    },
+    {
+      prepare: (state) => {
+        state.turn.phase = GAME_PHASES.COMBAT;
+        state.map.playerPositions = { 1: 'gallery', 2: 'gallery' };
+      },
+      input: command('game:combat:select-target', { targetPlayerNumber: 1 }),
+      actor: { playerNumber: 2 },
+      code: 'not-active-player',
+    },
+    {
+      prepare: (state) => {
+        state.map.playerPositions = { 1: 'gallery', 2: 'gallery' };
+      },
+      input: command('game:combat:select-target', { targetPlayerNumber: 2 }),
+      actor: { playerNumber: 1 },
+      code: 'invalid-phase',
+    },
+    {
+      prepare: (state) => {
+        state.turn.phase = GAME_PHASES.COMBAT;
+        state.map.playerPositions = { 1: 'gallery', 2: 'gallery' };
+      },
+      input: command('game:combat:resolve'),
+      actor: { playerNumber: 1 },
+      code: 'no-combat-target',
+    },
+    {
+      prepare: (state) => {
+        state.turn.phase = GAME_PHASES.COMBAT;
+        state.map.playerPositions = { 1: 'gallery', 2: 'gallery' };
+        state.turn.pendingInteraction = {
+          type: 'combat-target',
+          playerNumber: 1,
+          targetPlayerNumber: 2,
+        };
+      },
+      input: command('game:combat:resolve', {
+        targetPlayerNumber: 2,
+        trait: 'might',
+        diceCount: 2,
+        total: 99,
+        damage: 99,
+      }),
+      actor: { playerNumber: 1 },
+      code: 'tampered-combat-result',
+    },
+    {
+      prepare: (state) => {
+        state.turn.phase = GAME_PHASES.COMBAT;
+        state.map.playerPositions = { 1: 'gallery', 2: 'gallery' };
+      },
+      input: command('game:combat:select-target', { targetPlayerNumber: 2 }, 9),
+      actor: { playerNumber: 1 },
+      code: 'stale-revision',
+    },
+  ];
+
+  for (const entry of cases) {
+    const state = makeState();
+    entry.prepare(state);
+    const before = JSON.parse(JSON.stringify(state));
+    const harness = createHarness(state);
+    const result = harness.dispatch(entry.input, entry.actor);
+
+    assert.equal(result.ok, false);
+    assert.equal(result.error.code, entry.code);
+    assert.deepEqual(harness.getState(), before);
+    assert.equal(harness.getState().revision, before.revision);
+    assert.deepEqual(harness.events, []);
+  }
 });
 
 test('dispatch pauses and resumes through authorized host commands', () => {
@@ -162,7 +284,7 @@ test('dispatch rejects invalid commands without mutating the original state', ()
   const before = JSON.parse(JSON.stringify(state));
   const harness = createHarness(state);
   const result = harness.dispatch(
-    command('turn:select-target', { targetPlayerNumber: 1 }),
+    command('game:combat:select-target', { targetPlayerNumber: 1 }),
     { playerNumber: 1 },
   );
 

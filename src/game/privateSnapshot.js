@@ -4,6 +4,7 @@ const { getPlayerPosition, getReachableMoves } = require('./movement');
 const { ROOM_DEFINITIONS } = require('../data/rooms');
 const { getFirstLegalRoomPlacements } = require('./roomPlacement');
 const { getLegalCardActions } = require('./cardResolution');
+const { getLegalCombatTargets } = require('./combat');
 
 function stripSecrets(value) {
   if (Array.isArray(value)) {
@@ -19,6 +20,26 @@ function stripSecrets(value) {
       .filter(([key]) => key !== 'token' && key !== 'reconnectToken')
       .map(([key, entry]) => [key, stripSecrets(entry)]),
   );
+}
+
+function getLegalCombatActions(state, playerNumber) {
+  if (state.turn?.phase !== 'COMBAT'
+    || state.turn.activePlayerNumber !== playerNumber) {
+    return [];
+  }
+
+  const targets = getLegalCombatTargets(state, playerNumber);
+  const actions = targets.map((targetPlayerNumber) => ({
+    type: 'game:combat:select-target',
+    targetPlayerNumber,
+  }));
+  const pending = state.turn.pendingInteraction;
+  if (pending?.type === 'combat-target'
+    && pending.playerNumber === playerNumber
+    && targets.includes(pending.targetPlayerNumber)) {
+    actions.push({ type: 'game:combat:resolve' });
+  }
+  return actions;
 }
 
 function createPrivateSnapshot(state, viewer = {}) {
@@ -44,7 +65,10 @@ function createPrivateSnapshot(state, viewer = {}) {
     playerNumber: player.playerNumber,
     data: stripSecrets(player.private || {}),
     haunt: stripSecrets(source.haunt.privateByPlayerNumber?.[player.playerNumber] || null),
-    legalActions: getLegalCardActions(source, player.playerNumber),
+    legalActions: [
+      ...getLegalCardActions(source, player.playerNumber),
+      ...getLegalCombatActions(source, player.playerNumber),
+    ],
     movement: {
       location: source.turn.pendingMove?.playerNumber === player.playerNumber
         ? source.turn.pendingMove.currentTileId

@@ -11,6 +11,7 @@ const {
   resolveDrawnCard,
   resolveHauntRoll,
 } = require('./cardResolution');
+const { resolveCombat } = require('./combat');
 
 function nextPlayerNumber(state) {
   const order = state.turn.order;
@@ -37,6 +38,24 @@ function resolveCommand(state, command, randomInt) {
     return {
       state: resolved.state,
       event: { ...resolved.event, requestId: command.requestId },
+    };
+  }
+
+  if (command.type === 'game:combat:resolve') {
+    const resolved = resolveCombat(
+      state,
+      command.actorPlayerNumber,
+      state.turn.pendingInteraction.targetPlayerNumber,
+      randomInt,
+    );
+    resolved.state.turn.pendingInteraction = null;
+    return {
+      state: resolved.state,
+      event: {
+        type: 'combat-resolved',
+        requestId: command.requestId,
+        result: resolved.result,
+      },
     };
   }
 
@@ -79,9 +98,10 @@ function resolveCommand(state, command, randomInt) {
     next.turn.activePlayerNumber = nextPlayerNumber(next);
     next.turn.movementRemaining = 0;
     event = { type: 'turn:passed', requestId: command.requestId };
-  } else if (command.type === 'turn:select-target') {
+  } else if (command.type === 'game:combat:select-target') {
     next.turn.pendingInteraction = {
       type: 'combat-target',
+      playerNumber: command.actorPlayerNumber,
       targetPlayerNumber: command.payload.targetPlayerNumber,
     };
     event = { type: 'combat-target-selected', requestId: command.requestId };

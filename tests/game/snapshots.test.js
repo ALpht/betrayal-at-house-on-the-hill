@@ -203,6 +203,62 @@ test('card legal actions are private to the active player', () => {
   assert.deepEqual(ownerSnapshot.private.movement.explorationPlacements, []);
 });
 
+test('戰鬥結果公開安全摘要，合法戰鬥動作只提供給目前玩家', () => {
+  const state = createFixture();
+  state.turn.phase = 'COMBAT';
+  state.players[0].private.traits = { might: 4, speed: 3, sanity: 3, knowledge: 2 };
+  state.players[1].private.traits = { might: 3, speed: 2, sanity: 2, knowledge: 2 };
+  state.players[0].private.cards = [{
+    id: 'item-secret-weapon',
+    type: 'item',
+    name: '秘密武器',
+    description: '私密效果文字',
+    effect: { kind: 'combat-bonus', trait: 'might', amount: 2 },
+  }];
+  state.combat.latestResult = {
+    attackerPlayerNumber: 1,
+    targetPlayerNumber: 2,
+    attackerTotal: 9,
+    defenderTotal: 4,
+    damage: 5,
+    privateEffect: '不得公開',
+  };
+
+  const publicSnapshot = createPublicSnapshot(state);
+  const attackerSnapshot = createPrivateSnapshot(state, { role: 'player', playerNumber: 1 });
+  const defenderSnapshot = createPrivateSnapshot(state, { role: 'player', playerNumber: 2 });
+  const hostSnapshot = createPrivateSnapshot(state, { role: 'host' });
+
+  assert.deepEqual(publicSnapshot.combat.latestResult, {
+    attackerPlayerNumber: 1,
+    targetPlayerNumber: 2,
+    attackerTotal: 9,
+    defenderTotal: 4,
+    damage: 5,
+  });
+  assert.deepEqual(attackerSnapshot.private.legalActions, [
+    { type: 'game:combat:select-target', targetPlayerNumber: 2 },
+  ]);
+  assert.deepEqual(defenderSnapshot.private.legalActions, []);
+  assert.equal(JSON.stringify(publicSnapshot).includes('item-secret-weapon'), false);
+  assert.equal(JSON.stringify(publicSnapshot).includes('不得公開'), false);
+  assert.equal(JSON.stringify(defenderSnapshot).includes('私密效果文字'), false);
+  assert.equal(JSON.stringify(hostSnapshot).includes('私密效果文字'), false);
+
+  state.turn.pendingInteraction = {
+    type: 'combat-target',
+    playerNumber: 1,
+    targetPlayerNumber: 2,
+  };
+  assert.deepEqual(
+    createPrivateSnapshot(state, { role: 'player', playerNumber: 1 }).private.legalActions,
+    [
+      { type: 'game:combat:select-target', targetPlayerNumber: 2 },
+      { type: 'game:combat:resolve' },
+    ],
+  );
+});
+
 test('private movement snapshot exposes pending choices only to the requesting player', () => {
   const state = createFixture();
   state.turn.pendingMove = {

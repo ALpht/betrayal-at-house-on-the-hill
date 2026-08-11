@@ -75,6 +75,9 @@ function createGameState(options = {}) {
       active: false,
       reason: null,
     },
+    combat: {
+      latestResult: null,
+    },
     latestPublicLog: null,
     revision: 0,
   };

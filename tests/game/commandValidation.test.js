@@ -8,8 +8,8 @@ const { validateCommand } = require('../../src/game/commandValidation');
 function makeState(overrides = {}) {
   const state = createGameState({
     players: [
-      { playerNumber: 1, connected: true },
-      { playerNumber: 2, connected: true },
+      { playerNumber: 1, characterId: 'brandon-jaspers', connected: true },
+      { playerNumber: 2, characterId: 'ox-bellows', connected: true },
     ],
   });
   state.turn = {
@@ -67,19 +67,45 @@ test('validateCommand rejects a stale request revision', () => {
 
 test('validateCommand rejects an invalid or self target', () => {
   const state = makeState({ turn: { phase: GAME_PHASES.COMBAT } });
+  state.map.playerPositions = { 1: 'gallery', 2: 'gallery' };
   const missing = validateCommand(
     state,
-    command('turn:select-target', { targetPlayerNumber: 9 }),
+    command('game:combat:select-target', { targetPlayerNumber: 9 }),
     { playerNumber: 1 },
   );
   const self = validateCommand(
     state,
-    command('turn:select-target', { targetPlayerNumber: 1 }),
+    command('game:combat:select-target', { targetPlayerNumber: 1 }),
     { playerNumber: 1 },
   );
 
   assert.equal(missing.error.code, 'invalid-target');
   assert.equal(self.error.code, 'invalid-target');
+});
+
+test('validateCommand accepts only an empty combat resolve intent after confirmation', () => {
+  const state = makeState({ turn: { phase: GAME_PHASES.COMBAT } });
+  state.map.playerPositions = { 1: 'gallery', 2: 'gallery' };
+  state.turn.pendingInteraction = {
+    type: 'combat-target',
+    playerNumber: 1,
+    targetPlayerNumber: 2,
+  };
+
+  const valid = validateCommand(
+    state,
+    command('game:combat:resolve'),
+    { playerNumber: 1 },
+  );
+  const tampered = validateCommand(
+    state,
+    command('game:combat:resolve', { total: 99, damage: 99 }),
+    { playerNumber: 1 },
+  );
+
+  assert.equal(valid.valid, true);
+  assert.equal(tampered.valid, false);
+  assert.equal(tampered.error.code, 'tampered-combat-result');
 });
 
 test('validateCommand rejects player commands while paused', () => {

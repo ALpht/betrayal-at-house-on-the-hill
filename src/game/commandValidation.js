@@ -3,6 +3,7 @@ const { getReachableMoves, isPositionAdjacentToPlayer } = require('./movement');
 const { ROOM_DEFINITIONS } = require('../data/rooms');
 const { drawFirstLegalRoom } = require('./roomPlacement');
 const { hasDrawableCard } = require('./cardResolution');
+const { getLegalCombatTargets } = require('./combat');
 
 const TURN_PHASES = new Set([
   GAME_PHASES.EXPLORATION,
@@ -100,6 +101,38 @@ function validateCommand(state, command, actor = {}) {
     return { valid: true, command };
   }
 
+  if (command.type === 'game:combat:select-target' || command.type === 'game:combat:resolve') {
+    if (state.turn.phase !== GAME_PHASES.COMBAT) {
+      return error('invalid-phase', '目前不是戰鬥階段');
+    }
+    if (actor.playerNumber !== state.turn.activePlayerNumber) {
+      return error('not-active-player', '只有目前玩家可以執行戰鬥');
+    }
+
+    if (command.type === 'game:combat:select-target') {
+      if (!hasOnlyPayloadKeys(command.payload, new Set(['targetPlayerNumber']))) {
+        return error('tampered-combat-result', '戰鬥結果只能由伺服器計算');
+      }
+      const targetPlayerNumber = command.payload?.targetPlayerNumber;
+      if (!getLegalCombatTargets(state, actor.playerNumber).includes(targetPlayerNumber)) {
+        return error('invalid-target', '戰鬥目標無效');
+      }
+      return { valid: true, command };
+    }
+
+    if (!hasOnlyPayloadKeys(command.payload, new Set())) {
+      return error('tampered-combat-result', '戰鬥結果只能由伺服器計算');
+    }
+    const pending = state.turn.pendingInteraction;
+    if (pending?.type !== 'combat-target' || pending.playerNumber !== actor.playerNumber) {
+      return error('no-combat-target', '尚未確認戰鬥目標');
+    }
+    if (!getLegalCombatTargets(state, actor.playerNumber).includes(pending.targetPlayerNumber)) {
+      return error('invalid-target', '戰鬥目標無效');
+    }
+    return { valid: true, command };
+  }
+
   if (command.type === 'move:step' || command.type === 'move:explore'
     || command.type === 'move:confirm' || command.type === 'move:regret') {
     if (state.turn.phase !== GAME_PHASES.EXPLORATION) {
@@ -177,21 +210,6 @@ function validateCommand(state, command, actor = {}) {
     }
     if (actor.playerNumber !== state.turn.activePlayerNumber) {
       return error('not-active-player', '目前不是你的回合。');
-    }
-    return { valid: true, command };
-  }
-
-  if (command.type === 'turn:select-target') {
-    if (state.turn.phase !== GAME_PHASES.COMBAT) {
-      return error('invalid-phase', '目前階段不可選擇衝突目標。');
-    }
-    if (actor.playerNumber !== state.turn.activePlayerNumber) {
-      return error('not-active-player', '目前不是你的回合。');
-    }
-    const target = command.payload && command.payload.targetPlayerNumber;
-    if (!state.players.some((player) => player.playerNumber === target)
-      || target === actor.playerNumber) {
-      return error('invalid-target', '目標玩家無效。');
     }
     return { valid: true, command };
   }

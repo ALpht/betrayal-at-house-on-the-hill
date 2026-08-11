@@ -15,6 +15,7 @@ test('createGameState returns a serializable server-authoritative initial shape'
   });
 
   assert.deepEqual(Object.keys(state).sort(), [
+    'combat',
     'decks',
     'haunt',
     'latestPublicLog',
@@ -55,6 +56,7 @@ test('createGameState returns a serializable server-authoritative initial shape'
     privateByPlayerNumber: {},
   });
   assert.deepEqual(state.pause, { active: false, reason: null });
+  assert.deepEqual(state.combat, { latestResult: null });
   assert.equal(state.latestPublicLog, null);
   assert.equal(state.players[0].connected, false);
   assert.equal(state.players[0].controlState, 'uncontrolled');

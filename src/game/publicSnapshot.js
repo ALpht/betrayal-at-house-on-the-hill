@@ -52,6 +52,21 @@ function publicLog(log) {
     : null;
 }
 
+function publicCombat(combat) {
+  const result = combat?.latestResult;
+  return {
+    latestResult: result && typeof result === 'object'
+      ? pick(result, [
+        'attackerPlayerNumber',
+        'targetPlayerNumber',
+        'attackerTotal',
+        'defenderTotal',
+        'damage',
+      ])
+      : null,
+  };
+}
+
 function createDeckSummary(deck) {
   return { remaining: Array.isArray(deck) ? deck.length : 0 };
 }
@@ -81,6 +96,7 @@ function createPublicSnapshot(state) {
       publicReveal: publicReveal(source.haunt.publicReveal),
     },
     pause: pick(source.pause, ['active', 'reason']),
+    combat: publicCombat(source.combat),
     latestPublicLog: publicLog(source.latestPublicLog),
     revision: source.revision,
   };
