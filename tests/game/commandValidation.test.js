@@ -96,6 +96,50 @@ test('validateCommand accepts a legal combat target selection during exploration
   assert.equal(result.valid, true);
 });
 
+test('validateCommand rejects combat selection while required card or movement state is pending', () => {
+  const cases = [
+    {
+      pendingInteraction: {
+        type: 'card-draw',
+        playerNumber: 1,
+        cardType: 'event',
+      },
+      pendingMove: null,
+      code: 'pending-interaction',
+    },
+    {
+      pendingInteraction: null,
+      pendingMove: {
+        playerNumber: 1,
+        startTileId: 'gallery',
+        currentTileId: 'gallery',
+        path: ['gallery'],
+        movementSpent: 0,
+        immediateStop: false,
+      },
+      code: 'pending-move',
+    },
+  ];
+
+  for (const entry of cases) {
+    const state = makeState();
+    state.map.playerPositions = { 1: 'gallery', 2: 'gallery' };
+    state.turn.pendingInteraction = entry.pendingInteraction;
+    state.turn.pendingMove = entry.pendingMove;
+    const before = JSON.parse(JSON.stringify(state));
+
+    const result = validateCommand(
+      state,
+      command('game:combat:select-target', { targetPlayerNumber: 2 }),
+      { playerNumber: 1 },
+    );
+
+    assert.equal(result.valid, false);
+    assert.equal(result.error.code, entry.code);
+    assert.deepEqual(state, before);
+  }
+});
+
 test('validateCommand accepts only an empty combat resolve intent after confirmation', () => {
   const state = makeState({ turn: { phase: GAME_PHASES.COMBAT } });
   state.map.playerPositions = { 1: 'gallery', 2: 'gallery' };

@@ -89,7 +89,16 @@ test('dispatch stores a server-validated combat target confirmation', () => {
 
 test('dispatch enters combat from exploration and resolves with server-owned totals and damage', () => {
   const state = makeState();
-  state.map.playerPositions = { 1: 'gallery', 2: 'gallery' };
+  state.map = {
+    tiles: [
+      { id: 'gallery', icons: [] },
+      { id: 'hallway', icons: [] },
+    ],
+    connections: [{ from: 'gallery', to: 'hallway' }],
+    explored: ['gallery', 'hallway'],
+    playerPositions: { 1: 'gallery', 2: 'gallery' },
+  };
+  state.turn.movementRemaining = 2;
   state.players[0].private.traits = { might: 4, speed: 3, sanity: 3, knowledge: 1 };
   state.players[1].private.traits = { might: 3, speed: 2, sanity: 2, knowledge: 2 };
   const harness = createHarnessWithRandom(state, (() => {
@@ -128,7 +137,88 @@ test('dispatch enters combat from exploration and resolves with server-owned tot
   });
   assert.equal(resolved.state.players[1].private.traits.might, 0);
   assert.equal(resolved.state.turn.pendingInteraction, null);
+  assert.equal(resolved.state.turn.phase, GAME_PHASES.EXPLORATION);
+  assert.equal(resolved.state.turn.movementRemaining, 0);
   assert.equal(resolved.state.revision, 2);
+
+  const passed = harness.dispatch(command('turn:pass', {}, 2), { playerNumber: 1 });
+  const nextPlayerMoved = harness.dispatch(
+    command('move:step', { tileId: 'hallway' }, 3),
+    { playerNumber: 2 },
+  );
+
+  assert.equal(passed.ok, true);
+  assert.equal(passed.state.turn.activePlayerNumber, 2);
+  assert.equal(passed.state.turn.phase, GAME_PHASES.EXPLORATION);
+  assert.equal(passed.state.turn.movementRemaining, 2);
+  assert.equal(nextPlayerMoved.ok, true);
+  assert.equal(nextPlayerMoved.state.turn.pendingMove.currentTileId, 'hallway');
+});
+
+test('combat selection cannot replace a required card draw and card flow remains completable', () => {
+  const state = makeState();
+  state.map.playerPositions = { 1: 'gallery', 2: 'gallery' };
+  state.turn.pendingInteraction = {
+    type: 'card-draw',
+    playerNumber: 1,
+    cardType: 'event',
+  };
+  const before = JSON.parse(JSON.stringify(state));
+  const harness = createHarness(state);
+
+  const rejected = harness.dispatch(
+    command('game:combat:select-target', { targetPlayerNumber: 2 }),
+    { playerNumber: 1 },
+  );
+
+  assert.equal(rejected.ok, false);
+  assert.equal(rejected.error.code, 'pending-interaction');
+  assert.deepEqual(harness.getState(), before);
+  assert.equal(harness.getState().revision, before.revision);
+  assert.deepEqual(harness.events, []);
+
+  const drawn = harness.dispatch(
+    command('game:draw-card', { cardType: 'event' }),
+    { playerNumber: 1 },
+  );
+
+  assert.equal(drawn.ok, true);
+  assert.equal(drawn.state.turn.pendingInteraction, null);
+  assert.equal(drawn.state.revision, 1);
+  assert.deepEqual(harness.events.map((event) => event.type), ['card-drawn']);
+});
+
+test('combat selection cannot replace pending movement and movement flow remains completable', () => {
+  const state = makeState();
+  state.map.playerPositions = { 1: 'gallery', 2: 'gallery' };
+  state.turn.pendingMove = {
+    playerNumber: 1,
+    startTileId: 'gallery',
+    currentTileId: 'gallery',
+    path: ['gallery'],
+    movementSpent: 0,
+    immediateStop: false,
+  };
+  const before = JSON.parse(JSON.stringify(state));
+  const harness = createHarness(state);
+
+  const rejected = harness.dispatch(
+    command('game:combat:select-target', { targetPlayerNumber: 2 }),
+    { playerNumber: 1 },
+  );
+
+  assert.equal(rejected.ok, false);
+  assert.equal(rejected.error.code, 'pending-move');
+  assert.deepEqual(harness.getState(), before);
+  assert.equal(harness.getState().revision, before.revision);
+  assert.deepEqual(harness.events, []);
+
+  const confirmed = harness.dispatch(command('move:confirm'), { playerNumber: 1 });
+
+  assert.equal(confirmed.ok, true);
+  assert.equal(confirmed.state.turn.pendingMove, null);
+  assert.equal(confirmed.state.revision, 1);
+  assert.deepEqual(harness.events.map((event) => event.type), ['move:confirmed']);
 });
 
 test('combat commands reject invalid authority and tampering without mutation or events', () => {

@@ -12,11 +12,23 @@ const {
   resolveHauntRoll,
 } = require('./cardResolution');
 const { resolveCombat } = require('./combat');
+const { getInitialTraits } = require('./traits');
 
 function nextPlayerNumber(state) {
   const order = state.turn.order;
   const index = order.indexOf(state.turn.activePlayerNumber);
   return order[(index + 1) % order.length] ?? null;
+}
+
+function getMovementAllowance(state, playerNumber) {
+  const player = state.players.find((entry) => entry.playerNumber === playerNumber);
+  const currentSpeed = player?.private?.traits?.speed;
+  if (Number.isFinite(currentSpeed)) {
+    return Math.max(0, currentSpeed);
+  }
+
+  const initialSpeed = getInitialTraits(player?.characterId)?.speed;
+  return Number.isFinite(initialSpeed) ? Math.max(0, initialSpeed) : 0;
 }
 
 function resolveCommand(state, command, randomInt) {
@@ -49,6 +61,8 @@ function resolveCommand(state, command, randomInt) {
       randomInt,
     );
     resolved.state.turn.pendingInteraction = null;
+    resolved.state.turn.phase = GAME_PHASES.EXPLORATION;
+    resolved.state.turn.movementRemaining = 0;
     return {
       state: resolved.state,
       event: {
@@ -96,7 +110,10 @@ function resolveCommand(state, command, randomInt) {
       next.turn.pendingInteraction = null;
     }
     next.turn.activePlayerNumber = nextPlayerNumber(next);
-    next.turn.movementRemaining = 0;
+    next.turn.movementRemaining = getMovementAllowance(
+      next,
+      next.turn.activePlayerNumber,
+    );
     event = { type: 'turn:passed', requestId: command.requestId };
   } else if (command.type === 'game:combat:select-target') {
     next.turn.phase = GAME_PHASES.COMBAT;

@@ -265,6 +265,45 @@ test('戰鬥結果公開安全摘要，合法戰鬥動作只提供給目前玩�
   );
 });
 
+test('待處理卡牌或移動期間不提供戰鬥選擇，且必要操作仍可用', () => {
+  const state = createFixture();
+  state.players[0].private.traits = { might: 4, speed: 3, sanity: 3, knowledge: 2 };
+  state.players[1].private.traits = { might: 3, speed: 2, sanity: 2, knowledge: 2 };
+  state.turn.pendingInteraction = {
+    type: 'card-draw',
+    playerNumber: 1,
+    cardType: 'event',
+  };
+
+  const cardSnapshot = createPrivateSnapshot(
+    state,
+    { role: 'player', playerNumber: 1 },
+  );
+
+  assert.deepEqual(cardSnapshot.private.legalActions, [
+    { type: 'game:draw-card', cardType: 'event' },
+  ]);
+
+  state.turn.pendingInteraction = null;
+  state.turn.pendingMove = {
+    playerNumber: 1,
+    startTileId: 'entrance',
+    currentTileId: 'entrance',
+    path: ['entrance'],
+    movementSpent: 0,
+    immediateStop: false,
+  };
+
+  const movementSnapshot = createPrivateSnapshot(
+    state,
+    { role: 'player', playerNumber: 1 },
+  );
+
+  assert.deepEqual(movementSnapshot.private.legalActions, []);
+  assert.equal(movementSnapshot.private.movement.canConfirm, true);
+  assert.equal(movementSnapshot.private.movement.canRegret, true);
+});
+
 test('private movement snapshot exposes pending choices only to the requesting player', () => {
   const state = createFixture();
   state.turn.pendingMove = {

@@ -23,8 +23,12 @@ function stripSecrets(value) {
 }
 
 function getLegalCombatActions(state, playerNumber) {
+  const pendingInteraction = state.turn?.pendingInteraction;
   if ((state.turn?.phase !== 'EXPLORATION' && state.turn?.phase !== 'COMBAT')
-    || state.turn.activePlayerNumber !== playerNumber) {
+    || state.turn.activePlayerNumber !== playerNumber
+    || state.turn.pendingMove?.playerNumber === playerNumber
+    || (pendingInteraction?.playerNumber === playerNumber
+      && pendingInteraction.type !== 'combat-target')) {
     return [];
   }
 
@@ -33,7 +37,7 @@ function getLegalCombatActions(state, playerNumber) {
     type: 'game:combat:select-target',
     targetPlayerNumber,
   }));
-  const pending = state.turn.pendingInteraction;
+  const pending = pendingInteraction;
   if (pending?.type === 'combat-target'
     && pending.playerNumber === playerNumber
     && targets.includes(pending.targetPlayerNumber)) {

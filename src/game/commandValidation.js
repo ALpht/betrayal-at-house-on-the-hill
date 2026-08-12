@@ -113,6 +113,12 @@ function validateCommand(state, command, actor = {}) {
     }
 
     if (isTargetSelection) {
+      if (state.turn.pendingInteraction?.playerNumber === actor.playerNumber) {
+        return error('pending-interaction', '請先完成目前待處理的互動');
+      }
+      if (state.turn.pendingMove?.playerNumber === actor.playerNumber) {
+        return error('pending-move', '請先確認或取消目前移動');
+      }
       if (!hasOnlyPayloadKeys(command.payload, new Set(['targetPlayerNumber']))) {
         return error('tampered-combat-result', '戰鬥結果只能由伺服器計算');
       }
