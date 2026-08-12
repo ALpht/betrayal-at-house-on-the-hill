@@ -86,8 +86,11 @@ function resolveDrawnCard(state, playerNumber, cardType, randomInt) {
   next.decks = drawn.decks;
   player.private = player.private || {};
 
-  if (card.type === 'event') {
+  if (card.type === 'event' || card.type === 'item') {
     applyDeterministicEffect(player, card.effect);
+  }
+
+  if (card.type === 'event') {
     next.decks = returnCard(next.decks, card.type, card.id);
   } else {
     player.private.cards = [...(Array.isArray(player.private.cards) ? player.private.cards : []), card];

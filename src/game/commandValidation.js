@@ -102,14 +102,17 @@ function validateCommand(state, command, actor = {}) {
   }
 
   if (command.type === 'game:combat:select-target' || command.type === 'game:combat:resolve') {
-    if (state.turn.phase !== GAME_PHASES.COMBAT) {
+    const isTargetSelection = command.type === 'game:combat:select-target';
+    const isValidCombatPhase = state.turn.phase === GAME_PHASES.COMBAT
+      || (isTargetSelection && state.turn.phase === GAME_PHASES.EXPLORATION);
+    if (!isValidCombatPhase) {
       return error('invalid-phase', '目前不是戰鬥階段');
     }
     if (actor.playerNumber !== state.turn.activePlayerNumber) {
       return error('not-active-player', '只有目前玩家可以執行戰鬥');
     }
 
-    if (command.type === 'game:combat:select-target') {
+    if (isTargetSelection) {
       if (!hasOnlyPayloadKeys(command.payload, new Set(['targetPlayerNumber']))) {
         return error('tampered-combat-result', '戰鬥結果只能由伺服器計算');
       }

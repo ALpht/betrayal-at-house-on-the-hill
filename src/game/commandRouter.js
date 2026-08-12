@@ -99,6 +99,7 @@ function resolveCommand(state, command, randomInt) {
     next.turn.movementRemaining = 0;
     event = { type: 'turn:passed', requestId: command.requestId };
   } else if (command.type === 'game:combat:select-target') {
+    next.turn.phase = GAME_PHASES.COMBAT;
     next.turn.pendingInteraction = {
       type: 'combat-target',
       playerNumber: command.actorPlayerNumber,

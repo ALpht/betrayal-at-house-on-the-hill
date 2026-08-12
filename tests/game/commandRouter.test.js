@@ -81,14 +81,14 @@ test('dispatch stores a server-validated combat target confirmation', () => {
     playerNumber: 1,
     targetPlayerNumber: 2,
   });
+  assert.equal(result.state.turn.phase, GAME_PHASES.COMBAT);
   assert.equal(result.event.type, 'combat-target-selected');
   assert.equal(Object.hasOwn(result.state, 'dice'), false);
   assert.equal(Object.hasOwn(result.state, 'victory'), false);
 });
 
-test('dispatch resolves confirmed combat with server-owned totals and damage', () => {
+test('dispatch enters combat from exploration and resolves with server-owned totals and damage', () => {
   const state = makeState();
-  state.turn.phase = GAME_PHASES.COMBAT;
   state.map.playerPositions = { 1: 'gallery', 2: 'gallery' };
   state.players[0].private.traits = { might: 4, speed: 3, sanity: 3, knowledge: 1 };
   state.players[1].private.traits = { might: 3, speed: 2, sanity: 2, knowledge: 2 };
@@ -108,6 +108,12 @@ test('dispatch resolves confirmed combat with server-owned totals and damage', (
   );
 
   assert.equal(selected.ok, true);
+  assert.equal(selected.state.turn.phase, GAME_PHASES.COMBAT);
+  assert.deepEqual(selected.state.turn.pendingInteraction, {
+    type: 'combat-target',
+    playerNumber: 1,
+    targetPlayerNumber: 2,
+  });
   assert.equal(resolved.ok, true);
   assert.deepEqual(resolved.event, {
     type: 'combat-resolved',
@@ -128,7 +134,9 @@ test('dispatch resolves confirmed combat with server-owned totals and damage', (
 test('combat commands reject invalid authority and tampering without mutation or events', () => {
   const cases = [
     {
-      prepare: (state) => { state.turn.phase = GAME_PHASES.COMBAT; },
+      prepare: (state) => {
+        state.map.playerPositions = { 1: 'gallery', 2: 'gallery' };
+      },
       input: command('game:combat:select-target', { targetPlayerNumber: 9 }),
       actor: { playerNumber: 1 },
       code: 'invalid-target',
@@ -144,6 +152,7 @@ test('combat commands reject invalid authority and tampering without mutation or
     },
     {
       prepare: (state) => {
+        state.turn.phase = GAME_PHASES.HAUNT;
         state.map.playerPositions = { 1: 'gallery', 2: 'gallery' };
       },
       input: command('game:combat:select-target', { targetPlayerNumber: 2 }),

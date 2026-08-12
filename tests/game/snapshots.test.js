@@ -205,7 +205,6 @@ test('card legal actions are private to the active player', () => {
 
 test('戰鬥結果公開安全摘要，合法戰鬥動作只提供給目前玩家', () => {
   const state = createFixture();
-  state.turn.phase = 'COMBAT';
   state.players[0].private.traits = { might: 4, speed: 3, sanity: 3, knowledge: 2 };
   state.players[1].private.traits = { might: 3, speed: 2, sanity: 2, knowledge: 2 };
   state.players[0].private.cards = [{
@@ -223,6 +222,13 @@ test('戰鬥結果公開安全摘要，合法戰鬥動作只提供給目前玩�
     damage: 5,
     privateEffect: '不得公開',
   };
+
+  assert.deepEqual(
+    createPrivateSnapshot(state, { role: 'player', playerNumber: 1 }).private.legalActions,
+    [{ type: 'game:combat:select-target', targetPlayerNumber: 2 }],
+  );
+
+  state.turn.phase = 'COMBAT';
 
   const publicSnapshot = createPublicSnapshot(state);
   const attackerSnapshot = createPrivateSnapshot(state, { role: 'player', playerNumber: 1 });

@@ -23,7 +23,7 @@ function stripSecrets(value) {
 }
 
 function getLegalCombatActions(state, playerNumber) {
-  if (state.turn?.phase !== 'COMBAT'
+  if ((state.turn?.phase !== 'EXPLORATION' && state.turn?.phase !== 'COMBAT')
     || state.turn.activePlayerNumber !== playerNumber) {
     return [];
   }

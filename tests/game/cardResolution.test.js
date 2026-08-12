@@ -6,6 +6,8 @@ const { ITEM_CARDS } = require('../../src/data/cards/item');
 const { OMEN_CARDS } = require('../../src/data/cards/omen');
 const { createDeckState } = require('../../src/game/decks');
 const { createGameState, cloneGameState } = require('../../src/game/gameState');
+const { createPublicSnapshot } = require('../../src/game/publicSnapshot');
+const { createPrivateSnapshot } = require('../../src/game/privateSnapshot');
 const {
   getLegalCardActions,
   resolveDrawnCard,
@@ -71,6 +73,21 @@ test('物品牌與預兆牌僅歸持有人，預兆會建立 Haunt Roll 互動',
     playerNumber: 1,
     cardId: OMEN_CARDS[0].id,
   });
+});
+
+test('物品牌抽取會套用確定特質效果，並只保留於持有人私有狀態', () => {
+  const result = resolveDrawnCard(makeState(), 1, 'item', () => 2);
+  const publicSnapshot = createPublicSnapshot(result.state);
+  const ownerSnapshot = createPrivateSnapshot(result.state, { role: 'player', playerNumber: 1 });
+  const otherSnapshot = createPrivateSnapshot(result.state, { role: 'player', playerNumber: 2 });
+
+  assert.equal(result.state.players[0].private.traits.sanity, 4);
+  assert.deepEqual(result.state.players[0].private.cards, [ITEM_CARDS[0]]);
+  assert.deepEqual(result.state.decks.item.draw, []);
+  assert.deepEqual(result.state.decks.item.discard, []);
+  assert.deepEqual(ownerSnapshot.private.data.cards, [ITEM_CARDS[0]]);
+  assert.equal(JSON.stringify(publicSnapshot).includes(ITEM_CARDS[0].id), false);
+  assert.equal(JSON.stringify(otherSnapshot).includes(ITEM_CARDS[0].id), false);
 });
 
 test('合法卡牌動作只提供給目前玩家的伺服器待處理互動', () => {

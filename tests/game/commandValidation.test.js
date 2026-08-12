@@ -83,6 +83,19 @@ test('validateCommand rejects an invalid or self target', () => {
   assert.equal(self.error.code, 'invalid-target');
 });
 
+test('validateCommand accepts a legal combat target selection during exploration', () => {
+  const state = makeState();
+  state.map.playerPositions = { 1: 'gallery', 2: 'gallery' };
+
+  const result = validateCommand(
+    state,
+    command('game:combat:select-target', { targetPlayerNumber: 2 }),
+    { playerNumber: 1 },
+  );
+
+  assert.equal(result.valid, true);
+});
+
 test('validateCommand accepts only an empty combat resolve intent after confirmation', () => {
   const state = makeState({ turn: { phase: GAME_PHASES.COMBAT } });
   state.map.playerPositions = { 1: 'gallery', 2: 'gallery' };
