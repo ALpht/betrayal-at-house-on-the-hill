@@ -154,6 +154,11 @@ test('validateCommand accepts only an empty combat resolve intent after confirma
     command('game:combat:resolve'),
     { playerNumber: 1 },
   );
+  const reselected = validateCommand(
+    state,
+    command('game:combat:select-target', { targetPlayerNumber: 2 }),
+    { playerNumber: 1 },
+  );
   const tampered = validateCommand(
     state,
     command('game:combat:resolve', { total: 99, damage: 99 }),
@@ -161,6 +166,7 @@ test('validateCommand accepts only an empty combat resolve intent after confirma
   );
 
   assert.equal(valid.valid, true);
+  assert.equal(reselected.valid, true);
   assert.equal(tampered.valid, false);
   assert.equal(tampered.error.code, 'tampered-combat-result');
 });

@@ -113,7 +113,8 @@ function validateCommand(state, command, actor = {}) {
     }
 
     if (isTargetSelection) {
-      if (state.turn.pendingInteraction?.playerNumber === actor.playerNumber) {
+      if (state.turn.pendingInteraction?.playerNumber === actor.playerNumber
+        && state.turn.pendingInteraction.type !== 'combat-target') {
         return error('pending-interaction', '請先完成目前待處理的互動');
       }
       if (state.turn.pendingMove?.playerNumber === actor.playerNumber) {
