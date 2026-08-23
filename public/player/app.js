@@ -69,6 +69,12 @@
     if (!interaction) {
       return;
     }
+    if (value?.pause?.active) {
+      interaction.textContent = value.pause.reason === 'player-disconnected'
+        ? '遊戲已暫停，正在等待玩家重連。'
+        : '遊戲已由主持人暫停。';
+      return;
+    }
     const pending = value?.turn?.pendingInteraction;
     const legalActions = value?.private?.legalActions || [];
     const draw = legalActions.find((action) => action.type === 'game:draw-card');

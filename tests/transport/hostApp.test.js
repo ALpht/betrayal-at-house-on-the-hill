@@ -14,15 +14,21 @@ function loadHostApp() {
     '[data-pending]': { textContent: '' },
     '[data-combat]': { textContent: '' },
     '[data-haunt]': { textContent: '' },
+    '[data-host-actions]': { textContent: '', innerHTML: '', addEventListener(event, handler) { listeners[event] = handler; } },
     '[data-public-log]': { textContent: '' },
     '[data-state]': { textContent: '' },
     '[data-status]': { textContent: '' },
   };
   const handlers = {};
+  const listeners = {};
+  const emitted = [];
   const socket = {
     nsp: '/',
     on(event, handler) {
       handlers[event] = handler;
+    },
+    emit(...args) {
+      emitted.push(args);
     },
   };
 
@@ -38,7 +44,7 @@ function loadHostApp() {
     },
   });
 
-  return { elements, handlers };
+  return { elements, handlers, listeners, emitted };
 }
 
 test('Host UI 以 zh-TW 顯示公開 lobby state 的 joinUrl', () => {
@@ -131,4 +137,31 @@ test('Host UI renders public mummy state and outcome without private objectives'
   assert.match(elements['[data-haunt]'].textContent, /hallway/);
   assert.match(elements['[data-haunt]'].textContent, /survivors/);
   assert.equal(elements['[data-haunt]'].textContent.includes('objective'), false);
+});
+
+test('Host UI renders pause controls and sends confirmed restart intent', () => {
+  const { elements, handlers, listeners, emitted } = loadHostApp();
+  handlers.message({
+    type: 'game:state:public',
+    payload: {
+      revision: 4,
+      pause: { active: true, reason: 'host', disconnectedPlayerNumbers: [] },
+      hostControls: { canPause: false, canResume: true, canRestart: true },
+      map: { tiles: [], connections: [] },
+      players: [],
+    },
+  });
+
+  assert.match(elements['[data-host-actions]'].innerHTML, /恢復遊戲/);
+  assert.match(elements['[data-host-actions]'].innerHTML, /確認重新開始/);
+  listeners.click({ target: { dataset: { command: 'host:restart' } } });
+  assert.deepEqual(JSON.parse(JSON.stringify(emitted[0])), ['message', {
+    type: 'game:command',
+    requestId: 'host-restart',
+    payload: {
+      type: 'host:restart',
+      baseRevision: 4,
+      payload: { confirm: true },
+    },
+  }]);
 });

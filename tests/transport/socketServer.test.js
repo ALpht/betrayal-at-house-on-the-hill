@@ -726,6 +726,97 @@ test('registered Host socket can pause through the game command envelope', async
   }
 });
 
+test('game disconnect pauses publicly and reconnect restores the same private game state', async () => {
+  const runtime = await createStartedRuntime();
+  let game;
+  let replacement;
+
+  try {
+    game = await createStartedGame(runtime);
+    const token = game.identities[0].payload.token;
+    const pausePromise = waitForEnvelope(
+      game.host,
+      (message) => message.type === 'game:state:public' && message.payload.pause?.active === true,
+    );
+    await closeClient(game.players[0]);
+    const paused = await pausePromise;
+    assert.deepEqual(paused.payload.pause.disconnectedPlayerNumbers, [1]);
+    assert.equal(paused.payload.turn.phase, 'PAUSED');
+
+    replacement = createClient(runtime.origin, {
+      transports: ['websocket'],
+      reconnection: false,
+      forceNew: true,
+      autoConnect: false,
+    });
+    const roomPromise = waitForEnvelope(replacement, (message) => message.type === 'room:state');
+    replacement.connect();
+    await roomPromise;
+    const identityPromise = waitForEnvelope(
+      replacement,
+      (message) => message.type === 'player:identity' && message.requestId === 'phase7-reconnect',
+    );
+    const privatePromise = waitForEnvelope(
+      replacement,
+      (message) => message.type === 'game:state:private' && message.requestId === 'phase7-reconnect',
+    );
+    replacement.emit('message', {
+      type: 'room:reconnect',
+      requestId: 'phase7-reconnect',
+      payload: { token },
+    });
+    const [identity, privateSnapshot] = await Promise.all([identityPromise, privatePromise]);
+    assert.equal(identity.payload.player.playerNumber, 1);
+    assert.equal(privateSnapshot.payload.turn.phase, 'PAUSED');
+    assert.equal(privateSnapshot.payload.private.playerNumber, 1);
+
+    const resumedPromise = waitForEnvelope(
+      game.host,
+      (message) => message.type === 'game:state:public' && message.requestId === 'phase7-resume',
+    );
+    game.host.emit('message', {
+      type: 'game:command',
+      requestId: 'phase7-resume',
+      payload: { type: 'host:resume', baseRevision: privateSnapshot.payload.revision },
+    });
+    const resumed = await resumedPromise;
+    assert.equal(resumed.payload.pause.active, false);
+    assert.equal(resumed.payload.turn.phase, 'EXPLORATION');
+  } finally {
+    await Promise.all([
+      ...(game ? game.sockets.map(closeClient) : []),
+      closeClient(replacement),
+    ]);
+    await runtime.stop();
+  }
+});
+
+test('Host restart clears the old game and starts a fresh server-owned map', async () => {
+  const runtime = await createStartedRuntime();
+  let game;
+
+  try {
+    game = await createStartedGame(runtime);
+    const snapshots = Promise.all(game.sockets.map((socket) => waitForEnvelope(
+      socket,
+      (message) => message.type === 'game:state:public' && message.requestId === 'phase7-restart',
+    )));
+    game.host.emit('message', {
+      type: 'game:command',
+      requestId: 'phase7-restart',
+      payload: { type: 'host:restart', baseRevision: 0, payload: { confirm: true } },
+    });
+    const restarted = await snapshots;
+    assert.equal(restarted[0].payload.turn.phase, 'EXPLORATION');
+    assert.equal(restarted[0].payload.map.tiles[0].id, 'entrance');
+    assert.equal(restarted[0].payload.haunt.triggered, false);
+    assert.equal(restarted[0].payload.revision, 1);
+  } finally {
+    await Promise.all(game ? game.sockets.map(closeClient) : []);
+    await runtime.stop();
+  }
+});
+
 test('Socket.IO gives each player only its own private cards and keeps card IDs out of public snapshots', async () => {
   const runtime = await createStartedRuntime({
     transport: {

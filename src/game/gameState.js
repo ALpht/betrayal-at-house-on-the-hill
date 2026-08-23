@@ -81,6 +81,8 @@ function createGameState(options = {}) {
     pause: {
       active: false,
       reason: null,
+      disconnectedPlayerNumbers: [],
+      resumeRequested: false,
     },
     combat: {
       latestResult: null,

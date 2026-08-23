@@ -638,6 +638,27 @@ test('haunt escape command can end the game and ended commands are locked', () =
   assert.equal(rejected.error.code, 'game-ended');
 });
 
+test('restart confirmation and resume reconnect gate reject without mutation', () => {
+  const state = makeState();
+  state.players[1].connected = false;
+  const harness = createHarness(state);
+  const before = JSON.parse(JSON.stringify(state));
+
+  const rejectedRestart = harness.dispatch(command('host:restart', { confirm: false }), { role: 'host' });
+  assert.equal(rejectedRestart.ok, false);
+  assert.equal(rejectedRestart.error.code, 'restart-confirmation-required');
+  assert.deepEqual(harness.getState(), before);
+  assert.deepEqual(harness.events, []);
+
+  const paused = harness.dispatch(command('host:pause'), { role: 'host' });
+  const blockedResume = harness.dispatch(command('host:resume', {}, 1), { role: 'host' });
+  assert.equal(paused.ok, true);
+  assert.equal(blockedResume.ok, false);
+  assert.equal(blockedResume.error.code, 'players-disconnected');
+  assert.equal(harness.getState().revision, 1);
+  assert.equal(harness.events.length, 1);
+});
+
 test('move explore draws the first legal room and creates a pending move', () => {
   const state = makeState();
   const entrance = ROOM_DEFINITIONS.find((room) => room.id === 'entrance');

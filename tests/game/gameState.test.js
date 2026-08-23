@@ -62,7 +62,12 @@ test('createGameState returns a serializable server-authoritative initial shape'
     escapedByPlayerNumber: {},
     outcome: null,
   });
-  assert.deepEqual(state.pause, { active: false, reason: null });
+  assert.deepEqual(state.pause, {
+    active: false,
+    reason: null,
+    disconnectedPlayerNumbers: [],
+    resumeRequested: false,
+  });
   assert.deepEqual(state.combat, { latestResult: null });
   assert.equal(state.latestPublicLog, null);
   assert.equal(state.players[0].connected, false);

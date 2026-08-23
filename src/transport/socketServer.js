@@ -17,6 +17,8 @@ const { createPrivateSnapshot } = require('../game/privateSnapshot');
 const { ROOM_DEFINITIONS } = require('../data/rooms');
 const { createMapState } = require('../game/mapState');
 const { placeRoom } = require('../game/roomPlacement');
+const { markPlayerReconnected, pauseForDisconnect } = require('../game/pauseState');
+const { createHostSnapshot } = require('../host/hostSnapshot');
 
 function createInitialRoomState() {
   return {
@@ -77,9 +79,14 @@ function createSocketServer(httpServer, options = {}) {
     }
 
     const publicPayload = createPublicSnapshot(gameState);
+    const hostPayload = createHostSnapshot(gameState);
     for (const socket of io.sockets.sockets.values()) {
       if (socket.data.role === 'host' || Number.isInteger(socket.data.playerNumber)) {
-        socket.emit(MESSAGE_EVENT, createEnvelope('game:state:public', requestId, publicPayload));
+        socket.emit(MESSAGE_EVENT, createEnvelope(
+          'game:state:public',
+          requestId,
+          socket.data.role === 'host' ? hostPayload : publicPayload,
+        ));
       }
     }
     for (const socket of io.sockets.sockets.values()) {
@@ -158,6 +165,10 @@ function createSocketServer(httpServer, options = {}) {
           throw new RoomCommandError('invalid-reconnect-token', '重連資訊無效或已逾時。');
         }
         socket.data.playerNumber = identity.player.playerNumber;
+        if (gameState) {
+          gameState = markPlayerReconnected(gameState, identity.player.playerNumber);
+          gameState.revision += 1;
+        }
         socket.emit(MESSAGE_EVENT, createEnvelope('player:identity', requestId, identity));
         emitPublicRoomState();
         if (gameState) {
@@ -206,7 +217,18 @@ function createSocketServer(httpServer, options = {}) {
     socket.on(MESSAGE_EVENT, (envelope) => handleCommand(socket, envelope));
     socket.on('disconnect', () => {
       try {
+        const playerNumber = socket.data.playerNumber;
         if (roomCommands.disconnect(socket.id)) {
+          if (gameState && roomCommands.getState().started && Number.isInteger(playerNumber)) {
+            gameState = pauseForDisconnect(gameState, playerNumber);
+            const player = gameState.players.find((entry) => entry.playerNumber === playerNumber);
+            if (player) {
+              player.connected = false;
+              player.controlState = 'disconnected';
+            }
+            gameState.revision += 1;
+            emitGameState(null);
+          }
           emitPublicRoomState();
         }
       } catch (error) {

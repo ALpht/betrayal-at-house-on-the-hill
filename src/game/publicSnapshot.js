@@ -102,7 +102,7 @@ function createPublicSnapshot(state) {
         ? pick(source.haunt.outcome, ['winner', 'reason'])
         : null,
     },
-    pause: pick(source.pause, ['active', 'reason']),
+    pause: pick(source.pause, ['active', 'reason', 'disconnectedPlayerNumbers']),
     combat: publicCombat(source.combat),
     latestPublicLog: publicLog(source.latestPublicLog),
     revision: source.revision,

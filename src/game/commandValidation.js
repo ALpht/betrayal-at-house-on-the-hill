@@ -6,6 +6,7 @@ const { hasDrawableCard } = require('./cardResolution');
 const { getLegalCombatTargets } = require('./combat');
 const { isTraitor } = require('./haunt/hauntState');
 const { getLegalMummyMoves } = require('./haunt/mummyActions');
+const { canResumeAfterReconnect } = require('./pauseState');
 
 const TURN_PHASES = new Set([
   GAME_PHASES.EXPLORATION,
@@ -274,6 +275,19 @@ function validateCommand(state, command, actor = {}) {
   if (command.type === 'host:resume') {
     if (state.turn.phase !== GAME_PHASES.PAUSED || !state.pause.active) {
       return error('invalid-phase', '目前沒有可解除的暫停。');
+    }
+    if (!canResumeAfterReconnect(state)) {
+      return error('players-disconnected', '仍有玩家尚未重連。');
+    }
+    return { valid: true, command };
+  }
+
+  if (command.type === 'host:restart') {
+    if (!hasOnlyPayloadKeys(command.payload, new Set(['confirm']))) {
+      return error('invalid-restart-payload', '重啟確認格式無效。');
+    }
+    if (command.payload?.confirm !== true) {
+      return error('restart-confirmation-required', '重啟需要明確確認。');
     }
     return { valid: true, command };
   }

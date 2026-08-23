@@ -225,6 +225,18 @@ test('Player UI shows a non-actionable Haunt waiting message without the private
   );
 });
 
+test('Player UI shows a reconnect wait message while the game is paused for a disconnect', () => {
+  const { elements, handlers } = loadPlayerApp();
+  handlers.message({
+    type: 'game:state:private',
+    payload: {
+      pause: { active: true, reason: 'player-disconnected' },
+      private: { legalActions: [], movement: { reachableMoves: [], canConfirm: false, canRegret: false, explorationPlacements: [] } },
+    },
+  });
+  assert.equal(elements['[data-interaction]'].textContent, '遊戲已暫停，正在等待玩家重連。');
+});
+
 test('Player UI shows traitor and survivor haunt actions without client-side results', () => {
   const { elements, emitted, handlers, listeners } = loadPlayerApp();
   handlers.message({

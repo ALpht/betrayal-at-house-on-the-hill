@@ -14,6 +14,8 @@ const {
 const { resolveCombat } = require('./combat');
 const { getInitialTraits } = require('./traits');
 const { moveMummy, attackMummy, escapeSurvivor } = require('./haunt/mummyActions');
+const { pauseForHost, resumeGame } = require('./pauseState');
+const { restartGameState, validateRestartPayload } = require('../host/hostCommands');
 
 function nextPlayerNumber(state) {
   const order = state.turn.order;
@@ -158,15 +160,21 @@ function resolveCommand(state, command, randomInt) {
     };
     event = { type: 'combat-target-selected', requestId: command.requestId };
   } else if (command.type === 'host:pause') {
-    next.turn.previousPhase = next.turn.phase;
-    next.pause = { active: true, reason: command.payload?.reason || 'host' };
-    next.turn.phase = GAME_PHASES.PAUSED;
-    event = { type: 'game:paused', requestId: command.requestId };
+    return {
+      state: pauseForHost(state),
+      event: { type: 'game:paused', requestId: command.requestId },
+    };
   } else if (command.type === 'host:resume') {
-    next.pause = { active: false, reason: null };
-    next.turn.phase = next.turn.previousPhase || GAME_PHASES.EXPLORATION;
-    delete next.turn.previousPhase;
-    event = { type: 'game:resumed', requestId: command.requestId };
+    return {
+      state: resumeGame(state),
+      event: { type: 'game:resumed', requestId: command.requestId },
+    };
+  } else if (command.type === 'host:restart') {
+    validateRestartPayload(command.payload);
+    return {
+      state: restartGameState(state),
+      event: { type: 'game:restarted', requestId: command.requestId },
+    };
   }
 
   return { state: next, event };

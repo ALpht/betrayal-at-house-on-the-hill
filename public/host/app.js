@@ -8,6 +8,8 @@
   const publicLog = document.querySelector('[data-public-log]');
   const combat = document.querySelector('[data-combat]');
   const haunt = document.querySelector('[data-haunt]');
+  const controls = document.querySelector('[data-host-actions]');
+  let currentRevision = 0;
   const roleLabel = document.body.dataset.role === 'host' ? '主持人' : '使用者';
 
   function updateStatus(message) {
@@ -101,6 +103,22 @@
     haunt.textContent = `作祟劇本：${data.scenarioId}；木乃伊位置：${mummy}${outcome}`;
   }
 
+  function renderControls(value) {
+    if (!controls) return;
+    const hostControls = value?.hostControls || {};
+    const buttons = [];
+    if (hostControls.canPause) {
+      buttons.push('<button type="button" data-command="host:pause">暫停遊戲</button>');
+    }
+    if (hostControls.canResume) {
+      buttons.push('<button type="button" data-command="host:resume">恢復遊戲</button>');
+    }
+    if (hostControls.canRestart) {
+      buttons.push('<button type="button" data-command="host:restart">確認重新開始</button>');
+    }
+    controls.innerHTML = buttons.join('');
+  }
+
   updateStatus(`正在將${roleLabel}連線到房間傳輸層…`);
 
   const socket = io();
@@ -121,15 +139,33 @@
     }
 
     if (envelope.type === 'game:state:public') {
+      currentRevision = envelope.payload?.revision ?? currentRevision;
       renderMap(envelope.payload);
       renderDecks(envelope.payload);
       renderPending(envelope.payload);
       renderPublicLog(envelope.payload);
       renderCombat(envelope.payload);
       renderHaunt(envelope.payload);
+      renderControls(envelope.payload);
     }
 
     updateStatus(`${roleLabel}收到 ${envelope.type} 訊息。`);
     updateState(envelope);
   });
+
+  if (controls) {
+    controls.addEventListener('click', (event) => {
+      const commandType = event.target?.dataset?.command;
+      if (!commandType) return;
+      socket.emit('message', {
+        type: 'game:command',
+        requestId: commandType.replaceAll(':', '-'),
+        payload: {
+          type: commandType,
+          baseRevision: currentRevision,
+          payload: commandType === 'host:restart' ? { confirm: true } : {},
+        },
+      });
+    });
+  }
 }());
