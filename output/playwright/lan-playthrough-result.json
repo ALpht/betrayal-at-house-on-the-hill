@@ -1,0 +1,52 @@
+{
+    "coverage":  "protocol-only",
+    "ui":  {
+               "hostCreateControl":  false,
+               "playerJoinControl":  false,
+               "playerReconnectControl":  false
+           },
+    "steps":  [
+                  {
+                      "name":  "create-room",
+                      "roomCode":  "LAN",
+                      "targetPlayerCount":  3
+                  },
+                  {
+                      "name":  "join-and-start",
+                      "players":  [
+                                      1,
+                                      2,
+                                      3
+                                  ],
+                      "phase":  "EXPLORATION",
+                      "revision":  0
+                  },
+                  {
+                      "name":  "privacy-check",
+                      "tokensVisible":  false
+                  },
+                  {
+                      "name":  "turn-1",
+                      "player":  1,
+                      "revision":  3
+                  },
+                  {
+                      "name":  "turn-2",
+                      "player":  2,
+                      "revision":  4
+                  },
+                  {
+                      "name":  "turn-3",
+                      "player":  3,
+                      "revision":  5
+                  }
+              ],
+    "rejected":  [
+
+                 ],
+    "final":  {
+                  "revision":  5,
+                  "phase":  "EXPLORATION",
+                  "activePlayerNumber":  1
+              }
+}
