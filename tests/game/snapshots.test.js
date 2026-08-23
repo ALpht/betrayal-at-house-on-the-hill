@@ -11,6 +11,7 @@ const { ROOM_DEFINITIONS } = require('../../src/data/rooms');
 const { createMapState } = require('../../src/game/mapState');
 const { placeRoom } = require('../../src/game/roomPlacement');
 const { ITEM_CARDS } = require('../../src/data/cards/item');
+const { triggerMummyWalks } = require('../../src/game/haunt/traitorAssignment');
 
 function createFixture() {
   const state = createGameState({
@@ -66,6 +67,28 @@ function createFixture() {
   state.revision = 7;
   return state;
 }
+
+test('haunt snapshots expose public mummy state but isolate objectives and traitor actions', () => {
+  const state = triggerMummyWalks(createFixture(), () => 0);
+  state.turn.activePlayerNumber = 1;
+  state.map.playerPositions[1] = 'entrance';
+  state.map.playerPositions[2] = 'entrance';
+
+  const publicSnapshot = createPublicSnapshot(state);
+  const traitorSnapshot = createPrivateSnapshot(state, { role: 'player', playerNumber: 1 });
+  state.turn.activePlayerNumber = 2;
+  const survivorSnapshot = createPrivateSnapshot(state, { role: 'player', playerNumber: 2 });
+  const hostSnapshot = createPrivateSnapshot(state, { role: 'host' });
+
+  assert.equal(publicSnapshot.haunt.mummy.tileId, 'entrance');
+  assert.equal(publicSnapshot.haunt.privateByPlayerNumber, undefined);
+  assert.equal(JSON.stringify(publicSnapshot).includes('mummy-custody'), false);
+  assert.equal(traitorSnapshot.private.haunt.role, 'traitor');
+  assert.ok(traitorSnapshot.private.legalActions.some((action) => action.type === 'haunt:mummy:move'));
+  assert.equal(survivorSnapshot.private.haunt.role, 'survivor');
+  assert.ok(survivorSnapshot.private.legalActions.some((action) => action.type === 'haunt:survivor:escape'));
+  assert.equal(hostSnapshot.private, undefined);
+});
 
 test('createPublicSnapshot hides private data and unrevealed traitor', () => {
   const state = createFixture();

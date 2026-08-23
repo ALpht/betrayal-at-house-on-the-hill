@@ -13,6 +13,7 @@ function loadHostApp() {
     '[data-decks]': { textContent: '' },
     '[data-pending]': { textContent: '' },
     '[data-combat]': { textContent: '' },
+    '[data-haunt]': { textContent: '' },
     '[data-public-log]': { textContent: '' },
     '[data-state]': { textContent: '' },
     '[data-status]': { textContent: '' },
@@ -109,4 +110,25 @@ test('Host UI renders public deck, interaction, combat, and latest public event 
   assert.match(elements['[data-combat]'].textContent, /玩家 1/);
   assert.match(elements['[data-combat]'].textContent, /傷害 3/);
   assert.equal(elements['[data-public-log]'].textContent, '玩家 1 抽到預兆牌〈符文石〉。');
+});
+
+test('Host UI renders public mummy state and outcome without private objectives', () => {
+  const { elements, handlers } = loadHostApp();
+  handlers.message({
+    type: 'game:state:public',
+    payload: {
+      haunt: {
+        triggered: true,
+        scenarioId: 'the-mummy-walks',
+        mummy: { tileId: 'hallway', movementRemaining: 1 },
+        outcome: { winner: 'survivors', reason: 'all-survivors-escape' },
+      },
+      map: { tiles: [], connections: [] },
+      players: [],
+    },
+  });
+
+  assert.match(elements['[data-haunt]'].textContent, /hallway/);
+  assert.match(elements['[data-haunt]'].textContent, /survivors/);
+  assert.equal(elements['[data-haunt]'].textContent.includes('objective'), false);
 });

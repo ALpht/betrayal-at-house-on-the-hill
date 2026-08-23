@@ -7,6 +7,7 @@
   const pending = document.querySelector('[data-pending]');
   const publicLog = document.querySelector('[data-public-log]');
   const combat = document.querySelector('[data-combat]');
+  const haunt = document.querySelector('[data-haunt]');
   const roleLabel = document.body.dataset.role === 'host' ? '主持人' : '使用者';
 
   function updateStatus(message) {
@@ -88,6 +89,18 @@
       : '尚無戰鬥結果。';
   }
 
+  function renderHaunt(value) {
+    if (!haunt) return;
+    const data = value?.haunt;
+    if (!data?.triggered) {
+      haunt.textContent = '尚未觸發作祟。';
+      return;
+    }
+    const mummy = data.mummy?.tileId || '未知';
+    const outcome = data.outcome ? `；結果：${data.outcome.winner}` : '';
+    haunt.textContent = `作祟劇本：${data.scenarioId}；木乃伊位置：${mummy}${outcome}`;
+  }
+
   updateStatus(`正在將${roleLabel}連線到房間傳輸層…`);
 
   const socket = io();
@@ -113,6 +126,7 @@
       renderPending(envelope.payload);
       renderPublicLog(envelope.payload);
       renderCombat(envelope.payload);
+      renderHaunt(envelope.payload);
     }
 
     updateStatus(`${roleLabel}收到 ${envelope.type} 訊息。`);

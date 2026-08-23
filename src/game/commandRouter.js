@@ -13,6 +13,7 @@ const {
 } = require('./cardResolution');
 const { resolveCombat } = require('./combat');
 const { getInitialTraits } = require('./traits');
+const { moveMummy, attackMummy, escapeSurvivor } = require('./haunt/mummyActions');
 
 function nextPlayerNumber(state) {
   const order = state.turn.order;
@@ -73,6 +74,40 @@ function resolveCommand(state, command, randomInt) {
     };
   }
 
+  if (command.type === 'haunt:mummy:move') {
+    return {
+      state: moveMummy(state, command.actorPlayerNumber, command.payload.tileId),
+      event: { type: 'mummy-moved', requestId: command.requestId },
+    };
+  }
+
+  if (command.type === 'haunt:mummy:attack') {
+    const next = attackMummy(
+      state,
+      command.actorPlayerNumber,
+      command.payload.targetPlayerNumber,
+      randomInt,
+    );
+    return {
+      state: next,
+      event: {
+        type: next.turn.phase === GAME_PHASES.ENDED ? 'game-ended' : 'mummy-attacked',
+        requestId: command.requestId,
+      },
+    };
+  }
+
+  if (command.type === 'haunt:survivor:escape') {
+    const next = escapeSurvivor(state, command.actorPlayerNumber);
+    return {
+      state: next,
+      event: {
+        type: next.turn.phase === GAME_PHASES.ENDED ? 'game-ended' : 'survivor-escaped',
+        requestId: command.requestId,
+      },
+    };
+  }
+
   const next = cloneGameState(state);
   let event;
 
@@ -110,10 +145,9 @@ function resolveCommand(state, command, randomInt) {
       next.turn.pendingInteraction = null;
     }
     next.turn.activePlayerNumber = nextPlayerNumber(next);
-    next.turn.movementRemaining = getMovementAllowance(
-      next,
-      next.turn.activePlayerNumber,
-    );
+    next.turn.movementRemaining = next.turn.phase === GAME_PHASES.HAUNT
+      ? (next.turn.activePlayerNumber === next.haunt.traitorPlayerNumber ? 2 : 0)
+      : getMovementAllowance(next, next.turn.activePlayerNumber);
     event = { type: 'turn:passed', requestId: command.requestId };
   } else if (command.type === 'game:combat:select-target') {
     next.turn.phase = GAME_PHASES.COMBAT;

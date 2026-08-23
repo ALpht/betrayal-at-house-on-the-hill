@@ -70,6 +70,13 @@ function createGameState(options = {}) {
       traitorPlayerNumber: null,
       scenarioId: null,
       privateByPlayerNumber: {},
+      mummy: {
+        tileId: null,
+        movementRemaining: 0,
+        custodyByPlayerNumber: {},
+      },
+      escapedByPlayerNumber: {},
+      outcome: null,
     },
     pause: {
       active: false,

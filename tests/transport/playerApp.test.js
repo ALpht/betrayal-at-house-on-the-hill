@@ -21,6 +21,7 @@ function loadPlayerApp() {
     '[data-cards]': { textContent: '', innerHTML: '' },
     '[data-interaction]': { textContent: '', innerHTML: '' },
     '[data-combat]': { textContent: '', innerHTML: '' },
+    '[data-haunt]': { textContent: '', innerHTML: '' },
     '[data-state]': { textContent: '' },
     '[data-status]': { textContent: '' },
   };
@@ -222,4 +223,38 @@ test('Player UI shows a non-actionable Haunt waiting message without the private
     elements['[data-actions]'].innerHTML.includes('data-command="game:resolve-haunt-roll"'),
     false,
   );
+});
+
+test('Player UI shows traitor and survivor haunt actions without client-side results', () => {
+  const { elements, emitted, handlers, listeners } = loadPlayerApp();
+  handlers.message({
+    type: 'game:state:private',
+    payload: {
+      revision: 9,
+      haunt: { triggered: true, mummy: { tileId: 'hallway' }, outcome: null },
+      private: {
+        haunt: { role: 'traitor', objective: 'mummy-custody' },
+        legalActions: [
+          { type: 'haunt:mummy:move', tileId: 'entrance' },
+          { type: 'haunt:mummy:attack', targetPlayerNumber: 2 },
+        ],
+        movement: { reachableMoves: [], canConfirm: false, canRegret: false, explorationPlacements: [] },
+      },
+    },
+  });
+
+  assert.match(elements['[data-haunt]'].textContent, /作祟者/);
+  assert.match(elements['[data-actions]'].innerHTML, /木乃伊移動到 entrance/);
+  assert.match(elements['[data-actions]'].innerHTML, /木乃伊攻擊玩家 2/);
+  listeners.click({ target: { dataset: { command: 'haunt:mummy:attack', targetPlayerNumber: '2' } } });
+  assert.deepEqual(JSON.parse(JSON.stringify(emitted[0])), ['message', {
+    type: 'game:command',
+    requestId: 'mummy-attack-2',
+    payload: {
+      type: 'haunt:mummy:attack',
+      baseRevision: 9,
+      payload: { targetPlayerNumber: 2 },
+    },
+  }]);
+  assert.equal(JSON.stringify(emitted).includes('damage'), false);
 });

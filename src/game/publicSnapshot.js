@@ -94,6 +94,13 @@ function createPublicSnapshot(state) {
       scenarioId: source.haunt.scenarioId || null,
       traitorRevealed: Boolean(source.haunt.traitorRevealed),
       publicReveal: publicReveal(source.haunt.publicReveal),
+      mummy: source.haunt.triggered ? {
+        tileId: source.haunt.mummy?.tileId || null,
+        movementRemaining: source.haunt.mummy?.movementRemaining || 0,
+      } : null,
+      outcome: source.haunt.outcome
+        ? pick(source.haunt.outcome, ['winner', 'reason'])
+        : null,
     },
     pause: pick(source.pause, ['active', 'reason']),
     combat: publicCombat(source.combat),

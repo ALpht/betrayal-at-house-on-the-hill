@@ -54,6 +54,13 @@ test('createGameState returns a serializable server-authoritative initial shape'
     traitorPlayerNumber: null,
     scenarioId: null,
     privateByPlayerNumber: {},
+    mummy: {
+      tileId: null,
+      movementRemaining: 0,
+      custodyByPlayerNumber: {},
+    },
+    escapedByPlayerNumber: {},
+    outcome: null,
   });
   assert.deepEqual(state.pause, { active: false, reason: null });
   assert.deepEqual(state.combat, { latestResult: null });

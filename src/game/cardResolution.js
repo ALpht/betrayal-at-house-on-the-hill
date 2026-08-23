@@ -2,6 +2,8 @@ const { cloneGameState } = require('./gameState');
 const { drawCard, returnCard } = require('./decks');
 const { rollDice } = require('./dice');
 const { getInitialTraits } = require('./traits');
+const { triggerMummyWalks } = require('./haunt/traitorAssignment');
+const { MUMMY_WALKS } = require('../data/haunts/haunt-1-mummy-walks');
 
 const CARD_TYPES = new Set(['event', 'item', 'omen']);
 
@@ -124,13 +126,19 @@ function resolveHauntRoll(state, playerNumber, randomInt) {
   const next = cloneGameState(state);
   next.haunt.lastRoll = rollDice(1, randomInt);
   next.turn.pendingInteraction = null;
-  next.latestPublicLog = {
-    type: 'haunt-roll-resolved',
+  let resolvedState = next;
+  let eventType = 'haunt-roll-resolved';
+  if (next.haunt.lastRoll.total >= MUMMY_WALKS.omenThreshold) {
+    resolvedState = triggerMummyWalks(next, randomInt);
+    eventType = 'haunt-triggered';
+  }
+  resolvedState.latestPublicLog = {
+    type: eventType,
     summary: 'Haunt Roll 已結算',
   };
   return {
-    state: next,
-    event: { type: 'haunt-roll-resolved' },
+    state: resolvedState,
+    event: { type: eventType },
   };
 }
 

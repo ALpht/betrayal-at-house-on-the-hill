@@ -4,6 +4,8 @@ const { ROOM_DEFINITIONS } = require('../data/rooms');
 const { drawFirstLegalRoom } = require('./roomPlacement');
 const { hasDrawableCard } = require('./cardResolution');
 const { getLegalCombatTargets } = require('./combat');
+const { isTraitor } = require('./haunt/hauntState');
+const { getLegalMummyMoves } = require('./haunt/mummyActions');
 
 const TURN_PHASES = new Set([
   GAME_PHASES.EXPLORATION,
@@ -61,6 +63,44 @@ function validateCommand(state, command, actor = {}) {
 
   if (!isHostCommand && state.pause.active) {
     return error('paused-game', '遊戲目前已暫停。');
+  }
+
+  if (!isHostCommand && state.turn.phase === GAME_PHASES.ENDED) {
+    return error('game-ended', '遊戲已經結束。');
+  }
+
+  if (command.type === 'haunt:mummy:move' || command.type === 'haunt:mummy:attack'
+    || command.type === 'haunt:survivor:escape') {
+    if (state.turn.phase !== GAME_PHASES.HAUNT) {
+      return error('invalid-phase', '目前不是作祟階段。');
+    }
+    if (actor.playerNumber !== state.turn.activePlayerNumber) {
+      return error('not-active-player', '目前不是你的作祟回合。');
+    }
+    if (command.type !== 'haunt:survivor:escape' && !isTraitor(state, actor.playerNumber)) {
+      return error('unauthorized-haunt-action', '只有作祟者可以控制木乃伊。');
+    }
+    if (command.type === 'haunt:survivor:escape' && isTraitor(state, actor.playerNumber)) {
+      return error('unauthorized-haunt-action', '作祟者不能使用倖存者逃脫。');
+    }
+    if (command.type === 'haunt:mummy:move') {
+      if (!hasOnlyPayloadKeys(command.payload, new Set(['tileId']))) {
+        return error('tampered-haunt-result', '木乃伊移動結果必須由伺服器決定。');
+      }
+      if (!getLegalMummyMoves(state).some((move) => move.tileId === command.payload?.tileId)) {
+        return error('illegal-mummy-move', '木乃伊無法移動到該房間。');
+      }
+    } else if (command.type === 'haunt:mummy:attack') {
+      if (!hasOnlyPayloadKeys(command.payload, new Set(['targetPlayerNumber']))) {
+        return error('tampered-haunt-result', '木乃伊攻擊結果必須由伺服器決定。');
+      }
+      if (!Number.isInteger(command.payload?.targetPlayerNumber)) {
+        return error('invalid-target', '木乃伊攻擊目標無效。');
+      }
+    } else if (!hasOnlyPayloadKeys(command.payload, new Set())) {
+      return error('tampered-haunt-result', '逃脫結果必須由伺服器決定。');
+    }
+    return { valid: true, command };
   }
 
   if (command.type === 'game:draw-card' || command.type === 'game:resolve-haunt-roll') {

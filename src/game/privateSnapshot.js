@@ -5,6 +5,8 @@ const { ROOM_DEFINITIONS } = require('../data/rooms');
 const { getFirstLegalRoomPlacements } = require('./roomPlacement');
 const { getLegalCardActions } = require('./cardResolution');
 const { getLegalCombatTargets } = require('./combat');
+const { isTraitor } = require('./haunt/hauntState');
+const { getLegalMummyMoves } = require('./haunt/mummyActions');
 
 function stripSecrets(value) {
   if (Array.isArray(value)) {
@@ -46,6 +48,32 @@ function getLegalCombatActions(state, playerNumber) {
   return actions;
 }
 
+function getLegalHauntActions(state, playerNumber) {
+  if (state.turn?.phase !== 'HAUNT' || state.turn.activePlayerNumber !== playerNumber) {
+    return [];
+  }
+  if (isTraitor(state, playerNumber)) {
+    return [
+      ...getLegalMummyMoves(state).map((move) => ({
+        type: 'haunt:mummy:move',
+        tileId: move.tileId,
+      })),
+      ...state.players
+        .filter((player) => player.playerNumber !== playerNumber
+          && state.map.playerPositions[player.playerNumber] === state.haunt.mummy.tileId)
+        .map((player) => ({
+          type: 'haunt:mummy:attack',
+          targetPlayerNumber: player.playerNumber,
+        })),
+    ];
+  }
+  if (state.map.playerPositions[playerNumber] === 'entrance'
+    && !state.haunt.mummy.custodyByPlayerNumber[playerNumber]) {
+    return [{ type: 'haunt:survivor:escape' }];
+  }
+  return [];
+}
+
 function createPrivateSnapshot(state, viewer = {}) {
   const source = cloneGameState(state);
 
@@ -72,6 +100,7 @@ function createPrivateSnapshot(state, viewer = {}) {
     legalActions: [
       ...getLegalCardActions(source, player.playerNumber),
       ...getLegalCombatActions(source, player.playerNumber),
+      ...getLegalHauntActions(source, player.playerNumber),
     ],
     movement: {
       location: source.turn.pendingMove?.playerNumber === player.playerNumber

@@ -4,6 +4,7 @@ const test = require('node:test');
 const { GAME_PHASES } = require('../../src/game/gamePhase');
 const { createGameState } = require('../../src/game/gameState');
 const { validateCommand } = require('../../src/game/commandValidation');
+const { triggerMummyWalks } = require('../../src/game/haunt/traitorAssignment');
 
 function makeState(overrides = {}) {
   const state = createGameState({
@@ -40,6 +41,27 @@ test('validateCommand accepts a turn pass from the active player', () => {
     valid: true,
     command: command('turn:pass'),
   });
+});
+
+test('validateCommand accepts intent-only haunt actions and rejects client results', () => {
+  const state = triggerMummyWalks(makeState(), () => 0);
+  state.map.connections = [{ from: 'entrance', to: 'hallway' }];
+  state.haunt.mummy.tileId = 'entrance';
+
+  const valid = validateCommand(
+    state,
+    command('haunt:mummy:move', { tileId: 'hallway' }),
+    { playerNumber: 1 },
+  );
+  const tampered = validateCommand(
+    state,
+    command('haunt:mummy:attack', { targetPlayerNumber: 2, damage: 99 }),
+    { playerNumber: 1 },
+  );
+
+  assert.equal(valid.valid, true);
+  assert.equal(tampered.valid, false);
+  assert.equal(tampered.error.code, 'tampered-haunt-result');
 });
 
 test('validateCommand rejects a command from the wrong active player', () => {

@@ -6,6 +6,7 @@
   const cards = document.querySelector('[data-cards]');
   const interaction = document.querySelector('[data-interaction]');
   const combat = document.querySelector('[data-combat]');
+  const haunt = document.querySelector('[data-haunt]');
   const actions = document.querySelector('[data-actions]');
   let currentRevision = 0;
   const roleLabel = document.body.dataset.role === 'player' ? '玩家' : '使用者';
@@ -101,6 +102,19 @@
       : '尚無戰鬥結果。';
   }
 
+  function renderHaunt(value) {
+    if (!haunt) return;
+    const data = value?.haunt;
+    const secret = value?.private?.haunt;
+    if (!data?.triggered) {
+      haunt.textContent = '尚未觸發作祟。';
+      return;
+    }
+    const role = secret?.role === 'traitor' ? '你是作祟者。' : '你是倖存者。';
+    const outcome = data.outcome ? `結果：${data.outcome.winner}（${data.outcome.reason}）` : '遊戲仍在進行。';
+    haunt.textContent = `${role} 木乃伊位置：${data.mummy?.tileId || '未知'}。${outcome}`;
+  }
+
   function renderActions(value) {
     if (!actions) {
       return;
@@ -133,6 +147,15 @@
       if (action.type === 'game:combat:resolve') {
         buttons.push('<button type="button" data-command="game:combat:resolve">結算戰鬥</button>');
       }
+      if (action.type === 'haunt:mummy:move') {
+        buttons.push(`<button type="button" data-command="haunt:mummy:move" data-tile-id="${escapeHtml(action.tileId)}">木乃伊移動到 ${escapeHtml(action.tileId)}</button>`);
+      }
+      if (action.type === 'haunt:mummy:attack') {
+        buttons.push(`<button type="button" data-command="haunt:mummy:attack" data-target-player-number="${action.targetPlayerNumber}">木乃伊攻擊玩家 ${action.targetPlayerNumber}</button>`);
+      }
+      if (action.type === 'haunt:survivor:escape') {
+        buttons.push('<button type="button" data-command="haunt:survivor:escape">逃離山莊</button>');
+      }
     });
     actions.innerHTML = buttons.join('');
   }
@@ -143,6 +166,7 @@
     renderCards(value);
     renderInteraction(value);
     renderCombat(value);
+    renderHaunt(value);
     renderActions(value);
   }
 
@@ -165,6 +189,18 @@
     if (commandType === 'game:combat:select-target') {
       return {
         requestId: `combat-select-target-${target.dataset.targetPlayerNumber}`,
+        payload: { targetPlayerNumber: Number(target.dataset.targetPlayerNumber) },
+      };
+    }
+    if (commandType === 'haunt:mummy:move') {
+      return {
+        requestId: `mummy-move-${target.dataset.tileId}`,
+        payload: { tileId: target.dataset.tileId },
+      };
+    }
+    if (commandType === 'haunt:mummy:attack') {
+      return {
+        requestId: `mummy-attack-${target.dataset.targetPlayerNumber}`,
         payload: { targetPlayerNumber: Number(target.dataset.targetPlayerNumber) },
       };
     }

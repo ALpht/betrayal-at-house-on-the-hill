@@ -7,6 +7,7 @@ const { createCommandRouter } = require('../../src/game/commandRouter');
 const { ROOM_DEFINITIONS } = require('../../src/data/rooms');
 const { createMapState } = require('../../src/game/mapState');
 const { placeRoom } = require('../../src/game/roomPlacement');
+const { triggerMummyWalks } = require('../../src/game/haunt/traitorAssignment');
 
 function makeState() {
   const state = createGameState({
@@ -593,7 +594,48 @@ test('card commands resolve server-owned draws and Haunt Rolls', () => {
   assert.equal(rolled.ok, true);
   assert.deepEqual(rolled.state.haunt.lastRoll, { dice: [2], total: 2 });
   assert.equal(rolled.state.turn.pendingInteraction, null);
-  assert.deepEqual(harness.events.map((event) => event.type), ['card-drawn', 'haunt-roll-resolved']);
+  assert.deepEqual(harness.events.map((event) => event.type), ['card-drawn', 'haunt-triggered']);
+});
+
+test('haunt commands resolve mummy actions and reject survivor tampering without mutation', () => {
+  const state = triggerMummyWalks(makeState(), () => 0);
+  state.map = {
+    tiles: [
+      { id: 'entrance', position: { x: 0, y: 0 }, icons: [] },
+      { id: 'hallway', position: { x: 1, y: 0 }, icons: [] },
+    ],
+    connections: [{ from: 'entrance', to: 'hallway' }],
+    explored: ['entrance', 'hallway'],
+    playerPositions: { 1: 'entrance', 2: 'hallway' },
+  };
+  const harness = createHarnessWithRandom(state, () => 2);
+  const moved = harness.dispatch(command('haunt:mummy:move', { tileId: 'hallway' }), { playerNumber: 1 });
+  assert.equal(moved.ok, true);
+  assert.equal(moved.state.haunt.mummy.tileId, 'hallway');
+
+  const before = JSON.parse(JSON.stringify(harness.getState()));
+  const rejected = harness.dispatch(command('haunt:mummy:attack', {
+    targetPlayerNumber: 2,
+    damage: 99,
+  }, 1), { playerNumber: 2 });
+  assert.equal(rejected.ok, false);
+  assert.equal(rejected.error.code, 'not-active-player');
+  assert.deepEqual(harness.getState(), before);
+  assert.equal(harness.events.length, 1);
+});
+
+test('haunt escape command can end the game and ended commands are locked', () => {
+  const state = triggerMummyWalks(makeState(), () => 0);
+  state.map.playerPositions = { 1: 'hallway', 2: 'entrance' };
+  state.turn.activePlayerNumber = 2;
+  const harness = createHarness(state);
+
+  const escaped = harness.dispatch(command('haunt:survivor:escape'), { playerNumber: 2 });
+  assert.equal(escaped.ok, true);
+  assert.equal(escaped.state.turn.phase, GAME_PHASES.ENDED);
+  const rejected = harness.dispatch(command('haunt:survivor:escape', {}, 1), { playerNumber: 2 });
+  assert.equal(rejected.ok, false);
+  assert.equal(rejected.error.code, 'game-ended');
 });
 
 test('move explore draws the first legal room and creates a pending move', () => {
