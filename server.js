@@ -10,6 +10,7 @@ const PUBLIC_DIR = path.join(__dirname, 'public');
 const BOOTSTRAP_MESSAGE = 'Betrayal LAN MVP bootstrap is running.\n';
 
 const STATIC_ROUTES = new Map([
+  ['/styles/game-ui.css', 'styles/game-ui.css'],
   ['/host', 'host/index.html'],
   ['/host/', 'host/index.html'],
   ['/host/app.js', 'host/app.js'],

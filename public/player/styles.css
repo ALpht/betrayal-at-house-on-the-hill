@@ -1,51 +1,9 @@
-:root {
-  color-scheme: dark;
-  font-family: "Segoe UI", system-ui, sans-serif;
-}
-
-body {
-  margin: 0;
-  min-height: 100vh;
-  background: #101a25;
-  color: #edf8ff;
-}
-
 .app-shell {
-  max-width: 720px;
-  margin: 0 auto;
-  padding: 3rem 1.5rem;
+  max-width: 760px;
 }
 
-.eyebrow {
-  margin: 0 0 0.5rem;
-  text-transform: uppercase;
-  letter-spacing: 0.16em;
-  color: #8fd8ff;
-}
-
-h1 {
-  margin: 0 0 1rem;
-}
-
-pre {
-  padding: 1rem;
-  border-radius: 12px;
-  background: rgba(255, 255, 255, 0.08);
-  overflow: auto;
-}
-
-.game-panel,
-[data-actions] {
-  margin-top: 1rem;
-  padding: 1rem;
-  border: 1px solid rgba(143, 216, 255, 0.35);
-  border-radius: 12px;
-  background: rgba(255, 255, 255, 0.05);
-}
-
-.game-panel h2 {
-  margin-top: 0;
-  font-size: 1rem;
+.current-action {
+  border-color: rgba(195, 72, 78, 0.8);
 }
 
 [data-cards] ul {
@@ -62,11 +20,5 @@ pre {
 }
 
 button {
-  margin: 0.25rem;
-  padding: 0.5rem 0.75rem;
-  border: 0;
-  border-radius: 8px;
-  background: #1976a6;
-  color: #fff;
-  cursor: pointer;
+  margin: 0;
 }
