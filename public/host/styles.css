@@ -5,3 +5,21 @@
 [data-map] {
   min-height: 8rem;
 }
+
+.room-create-form,
+.player-room-actions {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0.75rem 0;
+}
+
+.room-create-form select,
+.player-room-actions input {
+  min-height: 44px;
+  padding: 0.65rem 0.75rem;
+  border: 1px solid rgba(230, 212, 170, 0.5);
+  border-radius: 0.5rem;
+  background: rgba(13, 10, 20, 0.64);
+  color: var(--moonlight);
+  font: inherit;
+}

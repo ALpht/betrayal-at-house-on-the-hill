@@ -27,6 +27,9 @@ function loadPlayerApp() {
     '[data-turn-summary]': { textContent: '' },
     '[data-character]': { textContent: '', innerHTML: '' },
     '[data-map]': { textContent: '', innerHTML: '' },
+    '[data-join-room]': { addEventListener(event, handler) { listeners[`join-${event}`] = handler; } },
+    '[data-reconnect-token]': { value: 'player-token' },
+    '[data-reconnect-room]': { addEventListener(event, handler) { listeners[`reconnect-${event}`] = handler; } },
   };
   const handlers = {};
   const emitted = [];
@@ -54,6 +57,18 @@ function loadPlayerApp() {
 
   return { elements, emitted, handlers, listeners };
 }
+
+test('Player UI exposes visible join and reconnect actions', () => {
+  const { listeners, emitted } = loadPlayerApp();
+
+  listeners['join-click']({ target: {} });
+  listeners['reconnect-click']({ target: {} });
+
+  assert.deepEqual(JSON.parse(JSON.stringify(emitted.slice(0, 2))), [
+    ['message', { type: 'room:join', requestId: 'join-room', payload: {} }],
+    ['message', { type: 'room:reconnect', requestId: 'reconnect-room', payload: { token: 'player-token' } }],
+  ]);
+});
 
 test('Player UI renders its location and movement actions from private snapshot', () => {
   const { elements, emitted, handlers, listeners } = loadPlayerApp();

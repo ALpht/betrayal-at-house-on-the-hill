@@ -112,7 +112,10 @@ summary:focus-visible {
 }
 
 .action-area button,
-button[data-command] {
+button[data-command],
+button[data-create-room],
+button[data-join-room],
+button[data-reconnect-room] {
   width: 100%;
   padding: 0.7rem 0.85rem;
   border: 1px solid rgba(230, 212, 170, 0.55);
@@ -123,7 +126,10 @@ button[data-command] {
 }
 
 .action-area button:hover,
-button[data-command]:hover {
+button[data-command]:hover,
+button[data-create-room]:hover,
+button[data-join-room]:hover,
+button[data-reconnect-room]:hover {
   background: var(--blood-red);
 }
 

@@ -11,6 +11,9 @@
   const turnSummary = document.querySelector('[data-turn-summary]');
   const character = document.querySelector('[data-character]');
   const map = document.querySelector('[data-map]');
+  const joinRoomButton = document.querySelector('[data-join-room]');
+  const reconnectRoomButton = document.querySelector('[data-reconnect-room]');
+  const reconnectToken = document.querySelector('[data-reconnect-token]');
   let currentRevision = 0;
   const roleLabel = document.body.dataset.role === 'player' ? '玩家' : '使用者';
 
@@ -295,6 +298,26 @@
 
   const socket = io();
 
+  if (joinRoomButton) {
+    joinRoomButton.addEventListener('click', () => {
+      socket.emit('message', {
+        type: 'room:join',
+        requestId: 'join-room',
+        payload: {},
+      });
+    });
+  }
+
+  if (reconnectRoomButton) {
+    reconnectRoomButton.addEventListener('click', () => {
+      socket.emit('message', {
+        type: 'room:reconnect',
+        requestId: 'reconnect-room',
+        payload: { token: reconnectToken?.value?.trim() || '' },
+      });
+    });
+  }
+
   if (actions) {
     actions.addEventListener('click', (event) => {
       const target = event.target;
@@ -328,6 +351,10 @@
       updateStatus(`${roleLabel}已同步共享房間狀態。`);
       updateState(envelope.payload);
       return;
+    }
+
+    if (envelope.type === 'player:identity' && reconnectToken && envelope.payload?.token) {
+      reconnectToken.value = envelope.payload.token;
     }
 
     if (envelope.type === 'game:state:private') {

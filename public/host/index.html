@@ -16,6 +16,16 @@
       </header>
       <section class="paper-panel current-action" data-current-action aria-label="目前主持人狀態" aria-live="polite">
         <p class="current-action__label">主持人狀態</p>
+        <div class="room-create-form" aria-label="建立房間">
+          <label for="room-target-count">遊玩人數</label>
+          <select id="room-target-count" data-room-target-count>
+            <option value="3">3 人</option>
+            <option value="4">4 人</option>
+            <option value="5">5 人</option>
+            <option value="6">6 人</option>
+          </select>
+          <button type="button" data-create-room>建立房間</button>
+        </div>
         <p data-join-url>玩家加入網址：尚未建立房間</p>
         <p data-host-actions aria-label="主持人控制" class="action-area"></p>
       </section>

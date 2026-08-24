@@ -9,8 +9,20 @@
   const combat = document.querySelector('[data-combat]');
   const haunt = document.querySelector('[data-haunt]');
   const controls = document.querySelector('[data-host-actions]');
+  const createRoomButton = document.querySelector('[data-create-room]');
+  const roomTargetCount = document.querySelector('[data-room-target-count]');
   let currentRevision = 0;
   const roleLabel = document.body.dataset.role === 'host' ? '主持人' : '使用者';
+
+  function escapeHtml(value) {
+    return String(value || '').replace(/[&<>'"]/g, (character) => ({
+      '&': '&amp;',
+      '<': '&lt;',
+      '>': '&gt;',
+      "'": '&#39;',
+      '"': '&quot;',
+    }[character]));
+  }
 
   function updateStatus(message) {
     status.textContent = message;
@@ -31,10 +43,18 @@
     }
     const tiles = Array.isArray(value?.map?.tiles) ? value.map.tiles : [];
     const players = Array.isArray(value?.players) ? value.players : [];
-    map.textContent = [
-      ...tiles.map((tile) => `房間 ${tile.id}（${tile.floor}）`),
-      ...players.map((player) => `玩家 ${player.playerNumber}：${player.location || '未知'}`),
-    ].join('\n');
+    if (tiles.length === 0) {
+      map.textContent = '尚未探索房間。';
+      return;
+    }
+    map.innerHTML = tiles.map((tile) => {
+      const occupants = players
+        .filter((player) => player.location === tile.id)
+        .map((player) => `玩家 ${player.playerNumber}`)
+        .join('、');
+      const position = tile.position ? `（${tile.position.x}, ${tile.position.y}）` : '';
+      return `<article class="room-tile"><strong>房間 ${escapeHtml(tile.id)}</strong><span>${escapeHtml(tile.floor || '未知樓層')} ${position}</span>${occupants ? `<span>在場：${escapeHtml(occupants)}</span>` : ''}</article>`;
+    }).join('');
   }
 
   function renderDecks(value) {
@@ -122,6 +142,16 @@
   updateStatus(`正在將${roleLabel}連線到房間傳輸層…`);
 
   const socket = io();
+
+  if (createRoomButton) {
+    createRoomButton.addEventListener('click', () => {
+      socket.emit('message', {
+        type: 'room:create',
+        requestId: 'create-room',
+        payload: { targetPlayerCount: Number(roomTargetCount?.value || 3) },
+      });
+    });
+  }
 
   socket.on('connect', () => {
     updateStatus(`${roleLabel}已連線到 ${socket.nsp}。`);

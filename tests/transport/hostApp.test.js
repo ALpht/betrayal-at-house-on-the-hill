@@ -9,7 +9,7 @@ const HOST_APP_PATH = path.join(__dirname, '../../public/host/app.js');
 function loadHostApp() {
   const elements = {
     '[data-join-url]': { textContent: '' },
-    '[data-map]': { textContent: '' },
+    '[data-map]': { textContent: '', innerHTML: '' },
     '[data-decks]': { textContent: '' },
     '[data-pending]': { textContent: '' },
     '[data-combat]': { textContent: '' },
@@ -18,6 +18,8 @@ function loadHostApp() {
     '[data-public-log]': { textContent: '' },
     '[data-state]': { textContent: '' },
     '[data-status]': { textContent: '' },
+    '[data-room-target-count]': { value: '3' },
+    '[data-create-room]': { addEventListener(event, handler) { listeners[`create-${event}`] = handler; } },
   };
   const handlers = {};
   const listeners = {};
@@ -47,6 +49,18 @@ function loadHostApp() {
   return { elements, handlers, listeners, emitted };
 }
 
+test('Host UI exposes a visible create-room action and sends the selected player count', () => {
+  const { elements, listeners, emitted } = loadHostApp();
+
+  listeners['create-click']({ target: elements['[data-create-room]'] });
+
+  assert.deepEqual(JSON.parse(JSON.stringify(emitted[0])), ['message', {
+    type: 'room:create',
+    requestId: 'create-room',
+    payload: { targetPlayerCount: 3 },
+  }]);
+});
+
 test('Host UI 以 zh-TW 顯示公開 lobby state 的 joinUrl', () => {
   const { elements, handlers } = loadHostApp();
 
@@ -75,8 +89,8 @@ test('Host UI renders the public explored map from a game snapshot', () => {
     },
   });
 
-  assert.match(elements['[data-map]'].textContent, /entrance/);
-  assert.match(elements['[data-map]'].textContent, /玩家 1/);
+  assert.match(elements['[data-map]'].innerHTML, /entrance/);
+  assert.match(elements['[data-map]'].innerHTML, /玩家 1/);
 });
 
 test('Host UI renders public deck, interaction, combat, and latest public event summaries', () => {
