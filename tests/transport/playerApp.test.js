@@ -70,6 +70,31 @@ test('Player UI exposes visible join and reconnect actions', () => {
   ]);
 });
 
+test('Player UI exposes an intent-only end-turn action for the active player', () => {
+  const { elements, handlers, emitted, listeners } = loadPlayerApp();
+
+  handlers.message({
+    type: 'game:state:private',
+    payload: {
+      revision: 5,
+      turn: { phase: 'EXPLORATION', activePlayerNumber: 1, pendingInteraction: null },
+      private: {
+        playerNumber: 1,
+        legalActions: [],
+        movement: { reachableMoves: [], canConfirm: false, canRegret: false, explorationPlacements: [] },
+      },
+    },
+  });
+
+  assert.match(elements['[data-actions]'].innerHTML, /data-command="turn:pass"/);
+  listeners.click({ target: { dataset: { command: 'turn:pass' } } });
+  assert.deepEqual(JSON.parse(JSON.stringify(emitted.at(-1))), ['message', {
+    type: 'game:command',
+    requestId: 'turn-pass',
+    payload: { type: 'turn:pass', baseRevision: 5, payload: {} },
+  }]);
+});
+
 test('Player UI renders its location and movement actions from private snapshot', () => {
   const { elements, emitted, handlers, listeners } = loadPlayerApp();
 

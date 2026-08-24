@@ -238,6 +238,12 @@
         buttons.push('<button type="button" data-command="haunt:survivor:escape">逃離山莊</button>');
       }
     });
+    if (value?.turn?.activePlayerNumber === value?.private?.playerNumber
+      && !value?.turn?.pendingInteraction
+      && !data.canConfirm
+      && !data.canRegret) {
+      buttons.push('<button type="button" data-command="turn:pass">結束回合</button>');
+    }
     actions.innerHTML = buttons.join('');
   }
 
