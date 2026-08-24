@@ -25,6 +25,8 @@ function loadPlayerApp() {
     '[data-state]': { textContent: '' },
     '[data-status]': { textContent: '' },
     '[data-turn-summary]': { textContent: '' },
+    '[data-current-action]': { textContent: '', innerHTML: '' },
+    '[data-current-action-card]': { textContent: '', innerHTML: '' },
     '[data-character]': { textContent: '', innerHTML: '' },
     '[data-map]': { textContent: '', innerHTML: '' },
     '[data-join-room]': { addEventListener(event, handler) { listeners[`join-${event}`] = handler; } },
@@ -68,6 +70,25 @@ test('Player UI exposes visible join and reconnect actions', () => {
     ['message', { type: 'room:join', requestId: 'join-room', payload: {} }],
     ['message', { type: 'room:reconnect', requestId: 'reconnect-room', payload: { token: 'player-token' } }],
   ]);
+});
+
+test('Player UI keeps room controls outside the live action card', () => {
+  const { elements, handlers } = loadPlayerApp();
+
+  handlers.message({
+    type: 'game:state:private',
+    payload: {
+      turn: { phase: 'EXPLORATION', activePlayerNumber: 1, movementRemaining: 3 },
+      private: {
+        playerNumber: 1,
+        movement: { reachableMoves: [], explorationPlacements: [] },
+        legalActions: [],
+      },
+    },
+  });
+
+  assert.notEqual(elements['[data-current-action-card]'].innerHTML, '');
+  assert.equal(elements['[data-current-action]'].innerHTML, '');
 });
 
 test('Player UI exposes an intent-only end-turn action for the active player', () => {
@@ -393,4 +414,99 @@ test('Player UI hides state-changing actions while paused or ended and shows the
 
   assert.equal(elements['[data-actions]'].innerHTML, '');
   assert.match(elements['[data-turn-summary]'].textContent, /遊戲已結束/);
+});
+
+test('Player UI explains the exploration decision before showing movement controls', () => {
+  const { elements, handlers } = loadPlayerApp();
+  handlers.message({
+    type: 'game:state:private',
+    payload: {
+      players: [{ playerNumber: 1, characterId: 'professor-longfellow', location: 'entrance' }],
+      turn: {
+        phase: 'EXPLORATION',
+        activePlayerNumber: 1,
+        movementRemaining: 3,
+        pendingInteraction: null,
+      },
+      private: {
+        playerNumber: 1,
+        movement: {
+          location: 'entrance',
+          reachableMoves: [{ tileId: 'hallway', cost: 1 }],
+          explorationPlacements: [],
+        },
+        legalActions: [],
+      },
+    },
+  });
+
+  assert.match(elements['[data-current-action-card]'].innerHTML, /data-action-step="movement"/);
+  assert.match(elements['[data-current-action-card]'].innerHTML, /探索你的回合/);
+  assert.match(elements['[data-current-action-card]'].innerHTML, /還有 3 點移動力/);
+});
+
+test('Player UI explains card draws and haunt rolls as interruption steps', () => {
+  const { elements, handlers } = loadPlayerApp();
+  handlers.message({
+    type: 'game:state:private',
+    payload: {
+      turn: { phase: 'EXPLORATION', activePlayerNumber: 1, pendingInteraction: { type: 'haunt-roll' } },
+      private: {
+        playerNumber: 1,
+        movement: {},
+        legalActions: [{ type: 'game:draw-card', cardType: 'omen' }, { type: 'game:resolve-haunt-roll' }],
+      },
+    },
+  });
+
+  assert.match(elements['[data-current-action-card]'].innerHTML, /data-action-step="haunt-roll"/);
+  assert.match(elements['[data-current-action-card]'].innerHTML, /先完成預兆牌效果/);
+  assert.match(elements['[data-current-action-card]'].innerHTML, /作祟檢定/);
+});
+
+test('Player UI explains combat target selection and outcome ownership', () => {
+  const { elements, handlers } = loadPlayerApp();
+  handlers.message({
+    type: 'game:state:private',
+    payload: {
+      turn: { phase: 'COMBAT', activePlayerNumber: 1, pendingInteraction: { type: 'combat-target', targetPlayerNumber: 2 } },
+      private: {
+        playerNumber: 1,
+        movement: {},
+        legalActions: [{ type: 'game:combat:resolve' }],
+      },
+      combat: { latestResult: null },
+    },
+  });
+
+  assert.match(elements['[data-current-action-card]'].innerHTML, /data-action-step="combat"/);
+  assert.match(elements['[data-current-action-card]'].innerHTML, /伺服器結算/);
+  assert.match(elements['[data-current-action-card]'].innerHTML, /玩家 2/);
+});
+
+test('Player UI explains haunt role objectives and final outcome', () => {
+  const { elements, handlers } = loadPlayerApp();
+  handlers.message({
+    type: 'game:state:private',
+    payload: {
+      turn: { phase: 'ENDED', activePlayerNumber: 1 },
+      players: [{ playerNumber: 1, characterId: 'professor-longfellow', location: 'entrance' }],
+      haunt: {
+        triggered: true,
+        mummy: { tileId: 'hallway' },
+        outcome: { winner: 'survivors', reason: 'all-survivors-escape' },
+      },
+      private: {
+        playerNumber: 1,
+        movement: {},
+        legalActions: [],
+        haunt: { role: 'survivor', objective: '逃離山莊' },
+      },
+    },
+  });
+
+  assert.match(elements['[data-current-action-card]'].innerHTML, /data-action-step="ended"/);
+  assert.match(elements['[data-current-action-card]'].innerHTML, /倖存者勝利/);
+  assert.match(elements['[data-current-action-card]'].innerHTML, /逃離山莊/);
+  assert.equal(elements['[data-actions]'].innerHTML, '');
 });

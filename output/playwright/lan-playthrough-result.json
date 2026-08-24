@@ -8,7 +8,7 @@
     "steps":  [
                   {
                       "name":  "create-room",
-                      "visibleOutcome":  "玩家加入網址：http://192.168.0.182:13748/player"
+                      "visibleOutcome":  "玩家加入網址：http://192.168.0.182:14206/player"
                   },
                   {
                       "name":  "join-player-1",

@@ -34,6 +34,7 @@ test('Player shell loads the shared tabletop system and exposes a mobile current
   assert.match(html, /\/styles\/game-ui\.css/);
   assert.match(html, /class="ui-shell"/);
   assert.match(html, /data-current-action/);
+  assert.match(html, /data-current-action-card/);
   assert.match(html, /aria-live="polite"/);
   assert.match(css, /min-width:\s*44px/);
 });
@@ -45,4 +46,6 @@ test('shared tabletop styles define the selected horror palette and reduced-moti
   assert.match(css, /--blood-red/);
   assert.match(css, /--old-paper/);
   assert.match(css, /prefers-reduced-motion/);
+  assert.match(css, /\.action-card/);
+  assert.match(css, /\.action-detail/);
 });

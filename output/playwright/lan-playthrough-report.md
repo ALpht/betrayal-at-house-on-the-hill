@@ -1,6 +1,6 @@
 # Playwright LAN Smoke Test
 
-- Base URL: http://127.0.0.1:13748
+- Base URL: http://127.0.0.1:14206
 - Session: betrayal-lan-smoke
 - Coverage: ui-and-protocol
 - Final revision: 5
@@ -15,7 +15,7 @@
 
 ## Steps
 
-- create-room: {"name":"create-room","visibleOutcome":"玩家加入網址：http://192.168.0.182:13748/player"}
+- create-room: {"name":"create-room","visibleOutcome":"玩家加入網址：http://192.168.0.182:14206/player"}
 - join-player-1: {"name":"join-player-1","visibleOutcome":"正在等待遊戲狀態。"}
 - join-player-2: {"name":"join-player-2","visibleOutcome":"正在等待遊戲狀態。"}
 - join-player-3: {"name":"join-player-3","visibleOutcome":"探索階段 · 等待玩家 1 的回合"}

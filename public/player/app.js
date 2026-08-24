@@ -9,6 +9,7 @@
   const haunt = document.querySelector('[data-haunt]');
   const actions = document.querySelector('[data-actions]');
   const turnSummary = document.querySelector('[data-turn-summary]');
+  const currentAction = document.querySelector('[data-current-action-card]');
   const character = document.querySelector('[data-character]');
   const map = document.querySelector('[data-map]');
   const joinRoomButton = document.querySelector('[data-join-room]');
@@ -113,6 +114,101 @@
       PAUSED: '遊戲已暫停',
       ENDED: '遊戲已結束',
     }[phase] || '等待狀態';
+  }
+
+  function outcomeLabel(outcome) {
+    const winner = {
+      survivors: '倖存者勝利',
+      traitor: '作祟者勝利',
+    }[outcome?.winner] || '遊戲結果已揭曉';
+    const reason = {
+      'all-survivors-escape': '所有倖存者已逃離山莊。',
+      'mummy-custody': '木乃伊已將倖存者拘捕。',
+    }[outcome?.reason] || outcome?.reason || '伺服器已結算結果。';
+    return `${winner}：${reason}`;
+  }
+
+  function renderCurrentAction(value) {
+    if (!currentAction) {
+      return;
+    }
+
+    const phase = value?.turn?.phase;
+    const pending = value?.turn?.pendingInteraction;
+    const privateData = value?.private || {};
+    const movementData = privateData.movement || {};
+    const legalActions = privateData.legalActions || [];
+    const isActive = value?.turn?.activePlayerNumber === privateData.playerNumber;
+    let step = 'waiting';
+    let title = '等待遊戲狀態';
+    let description = '加入房間後，這裡會顯示你現在要做的事。';
+    let detail = '';
+
+    if (value?.pause?.active) {
+      step = 'paused';
+      title = '遊戲暫停中';
+      description = value.pause.reason === 'player-disconnected'
+        ? '有玩家中斷連線，所有行動會在重連後繼續。'
+        : '主持人暫停了遊戲，請等待恢復。';
+    } else if (phase === 'ENDED') {
+      step = 'ended';
+      title = '本局已結束';
+      description = outcomeLabel(value.haunt?.outcome);
+      detail = privateData.haunt?.objective
+        ? `你的目標：${privateData.haunt.objective}`
+        : '';
+    } else if (pending?.type === 'haunt-roll') {
+      step = 'haunt-roll';
+      title = '先完成預兆牌效果';
+      description = '預兆牌可能喚醒作祟；結果由伺服器擲骰並結算。';
+      detail = legalActions.some((action) => action.type === 'game:resolve-haunt-roll')
+        ? '你的下一步：進行作祟檢定。'
+        : '等待抽到預兆牌的玩家進行作祟檢定。';
+    } else if (pending?.type === 'card-draw') {
+      step = 'card-draw';
+      title = `抽取${cardTypeLabel(pending.cardType)}牌`;
+      description = '你進入了有牌堆圖示的房間；先完成抽牌，才能繼續回合。';
+      detail = '卡牌內容與效果由伺服器決定。';
+    } else if (pending?.type === 'combat-target') {
+      step = 'combat';
+      title = `戰鬥：玩家 ${pending.targetPlayerNumber}`;
+      description = '目標已選定；戰鬥數值、骰子與傷害都由伺服器結算。';
+      detail = legalActions.some((action) => action.type === 'game:combat:resolve')
+        ? '你的下一步：結算戰鬥。'
+        : '等待戰鬥流程同步。';
+    } else if (phase === 'HAUNT' && value?.haunt?.triggered) {
+      step = 'haunt';
+      const isTraitor = privateData.haunt?.role === 'traitor';
+      title = isTraitor ? '作祟者回合' : '倖存者回合';
+      description = isTraitor
+        ? '控制木乃伊，依序完成移動或攻擊；結果由伺服器判定。'
+        : '尋找逃生機會；不要把私人目標透露給其他玩家。';
+      detail = privateData.haunt?.objective
+        ? `私人目標：${privateData.haunt.objective}`
+        : '等待你的合法行動。';
+    } else if (phase === 'EXPLORATION' && isActive) {
+      step = 'movement';
+      title = '探索你的回合';
+      description = movementData.explorationPlacements?.length
+        ? '選擇相鄰位置放置下一塊房間；房間牌由伺服器抽取。'
+        : '選擇相鄰房間前進；進入特殊房間可能立即觸發抽牌。';
+      detail = `還有 ${movementData.movementRemaining ?? value?.turn?.movementRemaining ?? 0} 點移動力。`;
+    } else if (phase === 'EXPLORATION') {
+      step = 'waiting-turn';
+      title = `等待玩家 ${value?.turn?.activePlayerNumber || '—'} 的回合`;
+      description = '你可以查看地圖、角色與手上的私人卡牌。';
+    } else if (phase) {
+      step = 'waiting';
+      title = phaseLabel(phase);
+      description = isActive ? '等待伺服器提供下一個合法行動。' : '請等待目前行動玩家完成操作。';
+    }
+
+    currentAction.innerHTML = `<article class="action-card" data-action-step="${escapeHtml(step)}">`
+      + `<p class="action-kicker">${escapeHtml(phaseLabel(phase))}</p>`
+      + `<h2>${escapeHtml(title)}</h2>`
+      + `<p>${escapeHtml(description)}</p>`
+      + (detail ? `<p class="action-detail">${escapeHtml(detail)}</p>` : '')
+      + '</article>';
   }
 
   function renderTurnSummary(value) {
@@ -250,6 +346,7 @@
   function renderPrivateState(value) {
     currentRevision = value.revision ?? currentRevision;
     renderTurnSummary(value);
+    renderCurrentAction(value);
     renderCharacter(value);
     renderMap(value);
     renderMovement(value);

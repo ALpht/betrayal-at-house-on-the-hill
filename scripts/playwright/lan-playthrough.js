@@ -68,6 +68,10 @@ async () => {
   for (let index = 0; index < 3; index += 1) {
     const targetPage = await page.context().newPage();
     await targetPage.goto(`${origin}/player`);
+    await targetPage.waitForFunction(() => {
+      const text = document.querySelector('[data-status]')?.textContent || '';
+      return Boolean(text) && !text.includes('正在將');
+    });
     playerPages.push(targetPage);
   }
 
