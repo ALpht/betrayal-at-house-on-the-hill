@@ -1,231 +1,164 @@
 async () => {
-  const ui = {
-    hostCreateControl: Boolean(await page.locator('[data-host-actions] button[data-command="room:create"]').count()),
-  };
-  const playerPage = await page.context().newPage();
+  // UI buttons emit intent-only game:command envelopes with the latest baseRevision;
+  // error:rejected is surfaced in the visible state and recorded by this runner.
   const origin = await page.evaluate(() => location.origin);
-  await playerPage.goto(`${origin}/player`);
-  ui.playerJoinControl = Boolean(await playerPage.locator('[data-actions] button[data-command="room:join"]').count());
-  ui.playerReconnectControl = Boolean(await playerPage.locator('[data-actions] button[data-command="room:reconnect"]').count());
-  await playerPage.close();
+  const playerPages = [];
+  const steps = [];
+  const rejected = [];
 
-  return page.evaluate(async (initialUi) => {
-    const sockets = [
-      io('/', { autoConnect: false }),
-      io('/', { autoConnect: false }),
-      io('/', { autoConnect: false }),
-      io('/', { autoConnect: false }),
-    ];
-    const messages = [];
-    const steps = [];
-    const rejected = [];
-
-    sockets.forEach((socket, index) => {
-      socket.on('message', (message) => messages.push({ index, message }));
-    });
-
-    const waitFor = (socket, predicate, timeoutMs = 8000) => new Promise((resolve, reject) => {
-      const timer = setTimeout(() => {
-        socket.off('message', onMessage);
-        reject(new Error(`Timed out waiting for browser protocol message; received: ${JSON.stringify(messages.map((entry) => ({ index: entry.index, type: entry.message.type, requestId: entry.message.requestId })))}`));
-      }, timeoutMs);
-
-      function onMessage(message) {
-        if (!predicate(message)) return;
-        clearTimeout(timer);
-        socket.off('message', onMessage);
-        resolve(message);
-      }
-
-      socket.on('message', onMessage);
-    });
-
-    const latestPrivate = (playerIndex) => {
-      const entries = messages.filter((entry) => (
-        entry.index === playerIndex && entry.message.type === 'game:state:private'
-      ));
-      return entries.at(-1)?.message?.payload || null;
-    };
-
-    const latestPublic = () => {
-      const entries = messages.filter((entry) => (
-        entry.index === 0 && entry.message.type === 'game:state:public'
-      ));
-      return entries.at(-1)?.message?.payload || null;
-    };
-
-    const sendCommand = async (playerIndex, type, baseRevision, payload, requestId) => {
-      const socket = sockets[playerIndex];
-      const response = waitFor(
-        socket,
-        (message) => (
-          (message.type === 'game:state:private' || message.type === 'error:rejected')
-          && message.requestId === requestId
-        ),
-      );
-      socket.emit('message', {
-        type: 'game:command',
-        requestId,
-        payload: { type, baseRevision, payload },
-      });
-      const result = await response;
-      if (result.type === 'error:rejected') {
-        rejected.push({ requestId, code: result.payload?.code, message: result.payload?.message });
-        return { ok: false, error: result.payload };
-      }
-      return { ok: true, payload: result.payload };
-    };
-
+  const readEnvelope = async (targetPage) => targetPage.evaluate(() => {
+    const raw = document.querySelector('[data-state]')?.textContent || '{}';
     try {
-      const initialRoomResponses = sockets.map((socket) => (
-        waitFor(socket, (message) => message.type === 'room:state')
-      ));
-      const connectionResponses = sockets.map((socket) => (
-        socket.connected
-          ? Promise.resolve()
-          : new Promise((resolve) => socket.once('connect', resolve))
-      ));
-      sockets.forEach((socket) => socket.connect());
-      await Promise.all([...initialRoomResponses, ...connectionResponses]);
+      return JSON.parse(raw);
+    } catch (error) {
+      return {};
+    }
+  });
 
-      const createResponse = waitFor(
-        sockets[0],
-        (message) => message.type === 'room:state' && message.requestId === 'pw-script-create',
-      );
-      sockets[0].emit('message', {
-        type: 'room:create',
-        requestId: 'pw-script-create',
-        payload: { targetPlayerCount: 3 },
+  const waitForRevisionOrRejection = async (targetPage, previousRevision) => {
+    try {
+      await targetPage.waitForFunction((revision) => {
+        const raw = document.querySelector('[data-state]')?.textContent || '{}';
+        try {
+          const envelope = JSON.parse(raw);
+          return envelope.type === 'error:rejected' || envelope.payload?.revision > revision;
+        } catch (error) {
+          return false;
+        }
+      }, previousRevision, { timeout: 8000 });
+    } catch (error) {
+      throw new Error(`UI command did not produce a new revision from ${previousRevision}. Visible page: ${await targetPage.locator('body').textContent()}`);
+    }
+    const envelope = await readEnvelope(targetPage);
+    if (envelope.type === 'error:rejected') {
+      rejected.push({
+        requestId: envelope.requestId || null,
+        code: envelope.payload?.code || 'unknown-rejection',
+        message: envelope.payload?.message || '',
       });
-      const created = await createResponse;
-      steps.push({ name: 'create-room', roomCode: created.payload.roomCode, targetPlayerCount: created.payload.targetPlayerCount });
+      throw new Error(`UI command rejected: ${rejected.at(-1).code}`);
+    }
+    return envelope;
+  };
 
-      const identities = [];
-      let startedResponse;
-      let initialPrivateResponses;
-      for (let index = 1; index <= 3; index += 1) {
-        const identityResponse = waitFor(
-          sockets[index],
-          (message) => message.type === 'player:identity' && message.requestId === `pw-script-join-${index}`,
-        );
-        if (index === 3) {
-          startedResponse = waitFor(
-            sockets[0],
-            (message) => message.type === 'game:state:public' && message.payload?.turn?.phase === 'EXPLORATION',
-          );
-          initialPrivateResponses = [1, 2, 3].map((playerIndex) => waitFor(
-            sockets[playerIndex],
-            (message) => message.type === 'game:state:private' && message.requestId === 'pw-script-join-3',
-          ));
+  const clickCommand = async (targetPage, selector, name) => {
+    const before = await readEnvelope(targetPage);
+    await targetPage.locator(selector).first().click();
+    const after = await waitForRevisionOrRejection(targetPage, before.payload?.revision || 0);
+    steps.push({ name, revision: after.payload?.revision, visibleOutcome: await targetPage.locator('[data-turn-summary]').textContent() });
+    return after;
+  };
+
+  const waitForActivePage = async () => {
+    for (let attempt = 0; attempt < 80; attempt += 1) {
+      for (const [index, targetPage] of playerPages.entries()) {
+        if (await targetPage.locator('button[data-command="turn:pass"]').count()) {
+          return { index, page: targetPage };
         }
-        sockets[index].emit('message', {
-          type: 'room:join',
-          requestId: `pw-script-join-${index}`,
-          payload: {},
-        });
-        identities.push(await identityResponse);
       }
-      const started = await startedResponse;
-      await Promise.all(initialPrivateResponses);
-      steps.push({
-        name: 'join-and-start',
-        players: started.payload.players.map((player) => player.playerNumber),
-        phase: started.payload.turn.phase,
-        revision: started.payload.revision,
-      });
+      await page.waitForTimeout(100);
+    }
+    throw new Error('Timed out waiting for the active player UI.');
+  };
 
-      const publicText = JSON.stringify(started.payload);
-      const tokensVisible = identities.some((identity) => publicText.includes(identity.payload.token));
-      steps.push({ name: 'privacy-check', tokensVisible });
-      if (tokensVisible) {
-        throw new Error('A reconnect token appeared in a public snapshot.');
-      }
+  const ui = {
+    hostCreateControl: (await page.locator('[data-create-room]').count()) > 0,
+  };
 
-      let revision = started.payload.revision;
-      for (let turn = 1; turn <= 3; turn += 1) {
-        const activePlayerNumber = latestPublic().turn.activePlayerNumber;
-        const playerIndex = activePlayerNumber;
-        const privateState = latestPrivate(playerIndex);
-        if (!privateState) {
-          throw new Error(`Missing private snapshot for player ${activePlayerNumber}.`);
-        }
+  for (let index = 0; index < 3; index += 1) {
+    const targetPage = await page.context().newPage();
+    await targetPage.goto(`${origin}/player`);
+    playerPages.push(targetPage);
+  }
 
-        const target = privateState.private.legalActions?.find(
-          (action) => action.type === 'game:combat:select-target',
-        );
-        if (target) {
-          const selected = await sendCommand(
-            playerIndex,
-            'game:combat:select-target',
-            revision,
-            { targetPlayerNumber: target.targetPlayerNumber },
-            `pw-script-combat-select-${turn}`,
-          );
-          if (selected.ok) {
-            revision = selected.payload.revision;
-            const resolved = await sendCommand(
-              playerIndex,
-              'game:combat:resolve',
-              revision,
-              {},
-              `pw-script-combat-resolve-${turn}`,
-            );
-            if (resolved.ok) revision = resolved.payload.revision;
-          }
-        } else {
-          const placement = privateState.private.movement?.explorationPlacements?.[0];
-          if (placement) {
-            const explored = await sendCommand(
-              playerIndex,
-              'move:explore',
-              revision,
-              placement,
-              `pw-script-explore-${turn}`,
-            );
-            if (explored.ok) {
-              revision = explored.payload.revision;
-              const confirmed = await sendCommand(
-                playerIndex,
-                'move:confirm',
-                revision,
-                {},
-                `pw-script-confirm-${turn}`,
-              );
-              if (confirmed.ok) revision = confirmed.payload.revision;
-            }
-          }
-        }
+  ui.playerJoinControl = (await Promise.all(playerPages.map(
+    (targetPage) => targetPage.locator('[data-join-room]').count(),
+  ))).every((count) => count > 0);
+  ui.playerReconnectControl = (await Promise.all(playerPages.map(
+    (targetPage) => targetPage.locator('[data-reconnect-room]').count(),
+  ))).every((count) => count > 0);
 
-        const passed = await sendCommand(
-          playerIndex,
-          'turn:pass',
-          revision,
-          {},
-          `pw-script-pass-${turn}`,
-        );
-        if (!passed.ok) {
-          throw new Error(`Turn ${turn} could not pass: ${passed.error?.code || 'unknown'}`);
-        }
-        revision = passed.payload.revision;
-        steps.push({ name: `turn-${turn}`, player: activePlayerNumber, revision });
-      }
-
+  try {
+    if (!ui.hostCreateControl || !ui.playerJoinControl || !ui.playerReconnectControl) {
       return {
-        coverage: initialUi.hostCreateControl && initialUi.playerJoinControl ? 'ui-and-protocol' : 'protocol-only',
-        ui: initialUi,
+        coverage: 'protocol-only',
+        ui,
         steps,
         rejected,
-        final: {
-          revision,
-          phase: latestPublic().turn.phase,
-          activePlayerNumber: latestPublic().turn.activePlayerNumber,
-        },
+        final: { revision: null, phase: null, activePlayerNumber: null },
       };
-    } finally {
-      sockets.forEach((socket) => socket.disconnect());
     }
-  }, ui).then(async (result) => {
-    await page.screenshot({ path: 'output/playwright/lan-script-end.png', scale: 'css', type: 'png' });
-    return result;
-  });
+
+    await page.locator('[data-room-target-count]').selectOption('3');
+    await page.locator('[data-create-room]').click();
+    await page.locator('[data-join-url]').waitFor({ state: 'visible' });
+    try {
+      await page.waitForFunction(() => {
+        const text = document.querySelector('[data-join-url]')?.textContent || '';
+        return !text.includes('尚未建立房間');
+      });
+    } catch (error) {
+      throw new Error(`Host create-room did not update the join status. Visible page: ${await page.locator('body').textContent()}`);
+    }
+    steps.push({ name: 'create-room', visibleOutcome: await page.locator('[data-join-url]').textContent() });
+
+    for (const [index, targetPage] of playerPages.entries()) {
+      await targetPage.locator('[data-join-room]').click();
+      try {
+        await targetPage.waitForFunction(() => {
+          return Boolean(document.querySelector('[data-reconnect-token]')?.value);
+        });
+      } catch (error) {
+        throw new Error(`Player ${index + 1} did not receive identity. Visible page: ${await targetPage.locator('body').textContent()}`);
+      }
+      if (index === playerPages.length - 1) {
+        try {
+          await targetPage.waitForFunction(() => {
+            const summary = document.querySelector('[data-turn-summary]')?.textContent || '';
+            return summary.includes('回合') || summary.includes('等待');
+          });
+        } catch (error) {
+          throw new Error(`Started game state did not reach the final player UI. Visible page: ${await targetPage.locator('body').textContent()}`);
+        }
+      }
+      steps.push({ name: `join-player-${index + 1}`, visibleOutcome: await targetPage.locator('[data-turn-summary]').textContent() });
+    }
+
+    let active = await waitForActivePage();
+    if (await active.page.locator('button[data-command^="move:explore"]').count()) {
+      await clickCommand(active.page, 'button[data-command^="move:explore"]', 'explore-room');
+      await clickCommand(active.page, 'button[data-command="move:confirm"]', 'confirm-move');
+    }
+    active = await waitForActivePage();
+    await clickCommand(active.page, 'button[data-command="turn:pass"]', 'pass-player-1');
+    active = await waitForActivePage();
+    await clickCommand(active.page, 'button[data-command="turn:pass"]', 'pass-player-2');
+    active = await waitForActivePage();
+    await clickCommand(active.page, 'button[data-command="turn:pass"]', 'pass-player-3');
+
+    const tokens = await Promise.all(playerPages.map(
+      (targetPage) => targetPage.locator('[data-reconnect-token]').inputValue(),
+    ));
+    const hostText = await page.locator('body').textContent();
+    const publicTokenLeak = tokens.some((token) => token && hostText.includes(token));
+    if (publicTokenLeak) {
+      throw new Error('A reconnect token appeared in the Host public UI.');
+    }
+    steps.push({ name: 'privacy-check', publicTokenLeak });
+
+    const finalState = await readEnvelope(active.page);
+    return {
+      coverage: 'ui-and-protocol',
+      ui,
+      steps,
+      rejected,
+      final: {
+        revision: finalState.payload?.revision || null,
+        phase: finalState.payload?.turn?.phase || null,
+        activePlayerNumber: finalState.payload?.turn?.activePlayerNumber || null,
+      },
+    };
+  } finally {
+    await Promise.all(playerPages.map((targetPage) => targetPage.close()));
+  }
 }

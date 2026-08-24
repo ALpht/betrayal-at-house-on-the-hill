@@ -20,6 +20,10 @@ test('Playwright LAN script preserves the approved smoke-test method', () => {
     'error:rejected',
     'baseRevision',
     'output/playwright',
+    '[data-create-room]',
+    '[data-join-room]',
+    '[data-reconnect-room]',
+    'ui-and-protocol',
   ]) {
     assert.match(script, new RegExp(marker.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
   }

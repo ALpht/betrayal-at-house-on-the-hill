@@ -63,9 +63,10 @@ function Invoke-PlaywrightCli {
   param([Parameter(Mandatory)][string[]]$Arguments)
 
   $commandArguments = @('--yes', '--package', '@playwright/cli', 'playwright-cli', "-s=$Session") + $Arguments
-  & npx @commandArguments
+  $cliOutput = @(& npx @commandArguments 2>&1)
+  $cliOutput
   if ($LASTEXITCODE -ne 0) {
-    throw "Playwright CLI failed with exit code $LASTEXITCODE."
+    throw "Playwright CLI failed with exit code $LASTEXITCODE.`n$($cliOutput -join [Environment]::NewLine)"
   }
 }
 
@@ -106,8 +107,8 @@ $(if ($result.rejected.Count -eq 0) { '- None' } else { ($result.rejected | ForE
 
 ## Known issues recorded by this run
 
-- The flow is protocol-only when the current UI does not expose room creation or player join controls.
-- The Player page does not expose a reconnect-token input; physical reconnect acceptance remains deferred.
+- The flow reports protocol-only coverage only when visible room creation or player join controls are missing.
+- The reconnect-token input is visible and checked for each Player; physical two-device reconnect acceptance remains deferred.
 - Console output is preserved in `lan-script-console-errors.txt`; classify missing static assets separately from gameplay failures.
 "@ | Set-Content (Join-Path $outputPath 'lan-playthrough-report.md')
 

@@ -1,26 +1,30 @@
 # Playwright LAN Smoke Test
 
-- Base URL: http://127.0.0.1:10828
-- Session: betrayal-lan-final-2
-- Coverage: protocol-only
+- Base URL: http://127.0.0.1:13748
+- Session: betrayal-lan-smoke
+- Coverage: ui-and-protocol
 - Final revision: 5
 - Final phase: EXPLORATION
 - Active player: 1
 
 ## UI checks
 
-- Host create-room control: False
-- Player join control: False
-- Player reconnect control: False
+- Host create-room control: True
+- Player join control: True
+- Player reconnect control: True
 
 ## Steps
 
-- create-room: {"name":"create-room","roomCode":"LAN","targetPlayerCount":3}
-- join-and-start: {"name":"join-and-start","players":[1,2,3],"phase":"EXPLORATION","revision":0}
-- privacy-check: {"name":"privacy-check","tokensVisible":false}
-- turn-1: {"name":"turn-1","player":1,"revision":3}
-- turn-2: {"name":"turn-2","player":2,"revision":4}
-- turn-3: {"name":"turn-3","player":3,"revision":5}
+- create-room: {"name":"create-room","visibleOutcome":"玩家加入網址：http://192.168.0.182:13748/player"}
+- join-player-1: {"name":"join-player-1","visibleOutcome":"正在等待遊戲狀態。"}
+- join-player-2: {"name":"join-player-2","visibleOutcome":"正在等待遊戲狀態。"}
+- join-player-3: {"name":"join-player-3","visibleOutcome":"探索階段 · 等待玩家 1 的回合"}
+- explore-room: {"name":"explore-room","revision":1,"visibleOutcome":"探索階段 · 你的回合"}
+- confirm-move: {"name":"confirm-move","revision":2,"visibleOutcome":"探索階段 · 你的回合"}
+- pass-player-1: {"name":"pass-player-1","revision":3,"visibleOutcome":"探索階段 · 等待玩家 2 的回合"}
+- pass-player-2: {"name":"pass-player-2","revision":4,"visibleOutcome":"探索階段 · 等待玩家 3 的回合"}
+- pass-player-3: {"name":"pass-player-3","revision":5,"visibleOutcome":"探索階段 · 等待玩家 1 的回合"}
+- privacy-check: {"name":"privacy-check","publicTokenLeak":false}
 
 ## Rejected commands
 
@@ -28,6 +32,6 @@
 
 ## Known issues recorded by this run
 
-- The flow is protocol-only when the current UI does not expose room creation or player join controls.
-- The Player page does not expose a reconnect-token input; physical reconnect acceptance remains deferred.
+- The flow reports protocol-only coverage only when visible room creation or player join controls are missing.
+- The reconnect-token input is visible and checked for each Player; physical two-device reconnect acceptance remains deferred.
 - Console output is preserved in lan-script-console-errors.txt; classify missing static assets separately from gameplay failures.
