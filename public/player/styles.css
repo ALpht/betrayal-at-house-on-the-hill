@@ -6,6 +6,29 @@
   border-color: rgba(195, 72, 78, 0.8);
 }
 
+.room-map {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  gap: 0.75rem;
+  margin-top: 0.75rem;
+}
+
+.room-tile {
+  display: grid;
+  gap: 0.25rem;
+  min-height: 5rem;
+  padding: 0.75rem;
+  border: 1px solid rgba(36, 27, 36, 0.36);
+  border-radius: 0.5rem;
+  background: rgba(247, 240, 220, 0.42);
+  color: var(--ink);
+}
+
+.room-tile span {
+  color: #5c4854;
+  font-size: 0.8rem;
+}
+
 [data-cards] ul {
   display: grid;
   gap: 0.75rem;
@@ -16,7 +39,7 @@
 [data-cards] span {
   display: block;
   margin-top: 0.25rem;
-  color: #b9dff3;
+  color: var(--muted-moonlight);
 }
 
 button {

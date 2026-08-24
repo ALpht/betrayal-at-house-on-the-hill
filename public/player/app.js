@@ -8,6 +8,9 @@
   const combat = document.querySelector('[data-combat]');
   const haunt = document.querySelector('[data-haunt]');
   const actions = document.querySelector('[data-actions]');
+  const turnSummary = document.querySelector('[data-turn-summary]');
+  const character = document.querySelector('[data-character]');
+  const map = document.querySelector('[data-map]');
   let currentRevision = 0;
   const roleLabel = document.body.dataset.role === 'player' ? '玩家' : '使用者';
 
@@ -98,6 +101,70 @@
     interaction.textContent = '目前沒有待處理互動。';
   }
 
+  function phaseLabel(phase) {
+    return {
+      LOBBY: '大廳',
+      EXPLORATION: '探索階段',
+      HAUNT: '作祟階段',
+      COMBAT: '戰鬥階段',
+      PAUSED: '遊戲已暫停',
+      ENDED: '遊戲已結束',
+    }[phase] || '等待狀態';
+  }
+
+  function renderTurnSummary(value) {
+    if (!turnSummary) {
+      return;
+    }
+    if (value?.pause?.active) {
+      turnSummary.textContent = value.pause.reason === 'player-disconnected'
+        ? '遊戲已暫停：正在等待玩家重連。'
+        : '遊戲已暫停：請等待主持人恢復。';
+      return;
+    }
+    if (value?.turn?.phase === 'ENDED') {
+      turnSummary.textContent = '遊戲已結束，所有操作已鎖定。';
+      return;
+    }
+    const playerNumber = value?.private?.playerNumber;
+    const activePlayerNumber = value?.turn?.activePlayerNumber;
+    const turnLabel = playerNumber === activePlayerNumber
+      ? '你的回合'
+      : `等待玩家 ${activePlayerNumber || '—'} 的回合`;
+    turnSummary.textContent = `${phaseLabel(value?.turn?.phase)} · ${turnLabel}`;
+  }
+
+  function renderCharacter(value) {
+    if (!character) {
+      return;
+    }
+    const playerNumber = value?.private?.playerNumber;
+    const player = value?.players?.find((entry) => entry.playerNumber === playerNumber);
+    character.textContent = player?.characterId
+      ? `角色：${player.characterId}`
+      : '尚未取得角色資料。';
+  }
+
+  function renderMap(value) {
+    if (!map) {
+      return;
+    }
+    const tiles = value?.map?.tiles || [];
+    const players = value?.players || [];
+    if (tiles.length === 0) {
+      map.textContent = '尚未探索房間。';
+      return;
+    }
+    map.innerHTML = tiles.map((tile) => {
+      const occupants = players
+        .filter((player) => player.location === tile.id)
+        .map((player) => `玩家 ${player.playerNumber}`)
+        .join('、');
+      const position = tile.position ? `（${tile.position.x}, ${tile.position.y}）` : '';
+      return `<article class="room-tile"><strong>${escapeHtml(tile.id)}</strong><span>${escapeHtml(tile.floor || '未知樓層')} ${position}</span>${occupants ? `<span>在場：${escapeHtml(occupants)}</span>` : ''}</article>`;
+    }).join('');
+  }
+
   function renderCombat(value) {
     if (!combat) {
       return;
@@ -117,8 +184,9 @@
       return;
     }
     const role = secret?.role === 'traitor' ? '你是作祟者。' : '你是倖存者。';
+    const objective = secret?.objective ? `私人目標：${secret.objective}。` : '';
     const outcome = data.outcome ? `結果：${data.outcome.winner}（${data.outcome.reason}）` : '遊戲仍在進行。';
-    haunt.textContent = `${role} 木乃伊位置：${data.mummy?.tileId || '未知'}。${outcome}`;
+    haunt.textContent = `${role} ${objective}木乃伊位置：${data.mummy?.tileId || '未知'}。${outcome}`;
   }
 
   function renderActions(value) {
@@ -126,6 +194,10 @@
       return;
     }
     const data = value?.private?.movement || {};
+    if (value?.pause?.active || value?.turn?.phase === 'ENDED') {
+      actions.innerHTML = '';
+      return;
+    }
     const buttons = (data.reachableMoves || []).map((move) => (
       `<button type="button" data-command="move:step" data-tile-id="${escapeHtml(move.tileId)}">前往 ${escapeHtml(move.tileId)}</button>`
     ));
@@ -168,6 +240,9 @@
 
   function renderPrivateState(value) {
     currentRevision = value.revision ?? currentRevision;
+    renderTurnSummary(value);
+    renderCharacter(value);
+    renderMap(value);
     renderMovement(value);
     renderCards(value);
     renderInteraction(value);

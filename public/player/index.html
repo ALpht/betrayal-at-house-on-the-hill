@@ -16,10 +16,19 @@
       </header>
       <section class="current-action" data-current-action aria-label="目前行動" aria-live="polite">
         <p class="current-action__label">目前行動</p>
+        <p data-turn-summary>正在等待遊戲狀態。</p>
         <p data-location>目前位置：尚未加入</p>
         <p data-movement>尚無可移動位置</p>
         <p data-actions aria-label="遊戲操作" class="action-area"></p>
       </section>
+      <details class="paper-panel game-panel" aria-label="角色檔案">
+        <summary>角色檔案</summary>
+        <p data-character>尚未取得角色資料。</p>
+      </details>
+      <details class="paper-panel game-panel" aria-label="公開房間地圖">
+        <summary>查看山莊地圖</summary>
+        <div class="room-map" data-map>尚未探索房間。</div>
+      </details>
       <details class="state-details">
         <summary>查看房間傳輸狀態</summary>
         <pre data-state>目前尚未收到房間狀態。</pre>

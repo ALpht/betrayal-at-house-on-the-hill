@@ -24,6 +24,9 @@ function loadPlayerApp() {
     '[data-haunt]': { textContent: '', innerHTML: '' },
     '[data-state]': { textContent: '' },
     '[data-status]': { textContent: '' },
+    '[data-turn-summary]': { textContent: '' },
+    '[data-character]': { textContent: '', innerHTML: '' },
+    '[data-map]': { textContent: '', innerHTML: '' },
   };
   const handlers = {};
   const emitted = [];
@@ -256,6 +259,7 @@ test('Player UI shows traitor and survivor haunt actions without client-side res
   });
 
   assert.match(elements['[data-haunt]'].textContent, /作祟者/);
+  assert.match(elements['[data-haunt]'].textContent, /mummy-custody/);
   assert.match(elements['[data-actions]'].innerHTML, /木乃伊移動到 entrance/);
   assert.match(elements['[data-actions]'].innerHTML, /木乃伊攻擊玩家 2/);
   listeners.click({ target: { dataset: { command: 'haunt:mummy:attack', targetPlayerNumber: '2' } } });
@@ -269,4 +273,84 @@ test('Player UI shows traitor and survivor haunt actions without client-side res
     },
   }]);
   assert.equal(JSON.stringify(emitted).includes('damage'), false);
+});
+
+test('Player UI makes the current turn and character identity prominent', () => {
+  const { elements, handlers } = loadPlayerApp();
+
+  handlers.message({
+    type: 'game:state:private',
+    payload: {
+      revision: 3,
+      turn: { phase: 'EXPLORATION', activePlayerNumber: 1, movementRemaining: 2 },
+      players: [{ playerNumber: 1, characterId: 'professor-longfellow' }],
+      private: {
+        playerNumber: 1,
+        movement: { location: 'entrance', reachableMoves: [], canConfirm: false, canRegret: false, explorationPlacements: [] },
+        legalActions: [],
+      },
+    },
+  });
+
+  assert.match(elements['[data-turn-summary]'].textContent, /你的回合/);
+  assert.match(elements['[data-turn-summary]'].textContent, /探索階段/);
+  assert.match(elements['[data-character]'].textContent, /professor-longfellow/);
+});
+
+test('Player UI renders the public room-card map without private fields', () => {
+  const { elements, handlers } = loadPlayerApp();
+
+  handlers.message({
+    type: 'game:state:private',
+    payload: {
+      players: [{ playerNumber: 1, location: 'entrance' }],
+      map: {
+        tiles: [{ id: 'entrance', floor: 'ground', position: { x: 0, y: 0 } }],
+        connections: [],
+      },
+      private: {
+        playerNumber: 1,
+        movement: { location: 'entrance', reachableMoves: [], canConfirm: false, canRegret: false, explorationPlacements: [] },
+        legalActions: [],
+        data: { cards: [{ id: 'secret-card', description: '不可出現在地圖的私人資料' }] },
+      },
+    },
+  });
+
+  assert.match(elements['[data-map]'].innerHTML, /entrance/);
+  assert.match(elements['[data-map]'].innerHTML, /玩家 1/);
+  assert.equal(elements['[data-map]'].innerHTML.includes('secret-card'), false);
+  assert.equal(elements['[data-map]'].innerHTML.includes('不可出現在地圖的私人資料'), false);
+});
+
+test('Player UI hides state-changing actions while paused or ended and shows the reason', () => {
+  const { elements, handlers } = loadPlayerApp();
+
+  handlers.message({
+    type: 'game:state:private',
+    payload: {
+      turn: { phase: 'PAUSED', activePlayerNumber: 1 },
+      pause: { active: true, reason: 'player-disconnected' },
+      private: {
+        playerNumber: 1,
+        legalActions: [{ type: 'haunt:survivor:escape' }],
+        movement: { reachableMoves: [{ tileId: 'hallway' }], canConfirm: true, canRegret: true, explorationPlacements: [] },
+      },
+    },
+  });
+
+  assert.equal(elements['[data-actions]'].innerHTML, '');
+  assert.match(elements['[data-turn-summary]'].textContent, /遊戲已暫停/);
+
+  handlers.message({
+    type: 'game:state:private',
+    payload: {
+      turn: { phase: 'ENDED' },
+      haunt: { outcome: { winner: 'survivors', reason: 'all-survivors-escape' } },
+      private: { playerNumber: 1, legalActions: [{ type: 'haunt:survivor:escape' }], movement: {} },
+    },
+  });
+
+  assert.equal(elements['[data-actions]'].innerHTML, '');
+  assert.match(elements['[data-turn-summary]'].textContent, /遊戲已結束/);
 });
