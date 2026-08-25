@@ -76,6 +76,18 @@ summary:focus-visible {
   color: var(--muted-moonlight);
 }
 
+.ui-status[data-status-kind="error"] {
+  color: #ffb6b0;
+}
+
+.ui-status[data-status-kind="success"] {
+  color: #b8e7bb;
+}
+
+.ui-status[data-status-kind="offline"] {
+  color: #f0bf62;
+}
+
 .paper-panel {
   border: 1px solid rgba(230, 212, 170, 0.35);
   border-radius: 0.75rem;
@@ -183,12 +195,51 @@ button[data-reconnect-room]:hover {
   font-size: 0.85rem;
 }
 
+.status-badge[data-tone="success"] {
+  background: rgba(70, 134, 83, 0.25);
+  color: #b8e7bb;
+}
+
+.status-badge[data-tone="warning"] {
+  background: rgba(185, 126, 44, 0.25);
+  color: #f0bf62;
+}
+
+.status-badge[data-tone="danger"] {
+  background: rgba(195, 72, 78, 0.25);
+  color: #ffb6b0;
+}
+
 .game-panel,
 [data-map],
 [data-host-actions],
 [data-actions] {
   margin-top: 1rem;
   padding: 1rem;
+}
+
+.map-panel {
+  margin-top: 1rem;
+  padding: 1rem;
+}
+
+.map-panel h2,
+.map-panel p {
+  margin-top: 0;
+}
+
+.map-heading {
+  margin-bottom: 0.75rem;
+}
+
+.map-board {
+  min-height: 8rem;
+}
+
+.map-subtitle {
+  margin-bottom: 0.75rem;
+  color: #5c4854;
+  font-size: 0.85rem;
 }
 
 .game-panel h2 {

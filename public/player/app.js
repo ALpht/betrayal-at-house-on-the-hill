@@ -15,7 +15,12 @@
   const joinRoomButton = document.querySelector('[data-join-room]');
   const reconnectRoomButton = document.querySelector('[data-reconnect-room]');
   const reconnectToken = document.querySelector('[data-reconnect-token]');
+  const connectionBadge = document.querySelector('[data-connection-badge]');
+  const playerIdentity = document.querySelector('[data-player-identity]');
+  const playerRevision = document.querySelector('[data-player-revision]');
   let currentRevision = 0;
+  let pendingRequest = false;
+  let pendingActionButton = null;
   const roleLabel = document.body.dataset.role === 'player' ? '玩家' : '使用者';
 
   function escapeHtml(value) {
@@ -36,8 +41,25 @@
     }[cardType] || '卡牌';
   }
 
-  function updateStatus(message) {
+  function updateStatus(message, tone = '') {
     status.textContent = message;
+    if (status?.dataset) status.dataset.statusKind = tone;
+    if (connectionBadge && tone) {
+      connectionBadge.dataset.tone = tone === 'success' ? 'success' : tone === 'offline' ? 'warning' : 'danger';
+    }
+  }
+
+  function setButtonBusy(button, busy, busyLabel = '處理中…') {
+    if (!button) return;
+    if (!button.dataset) button.dataset = {};
+    if (busy) {
+      button.dataset.idleLabel = button.textContent;
+      button.textContent = busyLabel;
+      button.disabled = true;
+    } else {
+      button.textContent = button.dataset.idleLabel || button.textContent;
+      button.disabled = false;
+    }
   }
 
   function updateState(value) {
@@ -345,6 +367,11 @@
 
   function renderPrivateState(value) {
     currentRevision = value.revision ?? currentRevision;
+    if (playerRevision) playerRevision.textContent = `REV ${currentRevision}`;
+    if (playerIdentity && value.private?.playerNumber) {
+      const player = value.players?.find((entry) => entry.playerNumber === value.private.playerNumber);
+      playerIdentity.textContent = `玩家 ${value.private.playerNumber} · ${player?.characterId || '角色待同步'}`;
+    }
     renderTurnSummary(value);
     renderCurrentAction(value);
     renderCharacter(value);
@@ -403,6 +430,8 @@
 
   if (joinRoomButton) {
     joinRoomButton.addEventListener('click', () => {
+      pendingRequest = true;
+      setButtonBusy(joinRoomButton, true, '加入中…');
       socket.emit('message', {
         type: 'room:join',
         requestId: 'join-room',
@@ -413,6 +442,8 @@
 
   if (reconnectRoomButton) {
     reconnectRoomButton.addEventListener('click', () => {
+      pendingRequest = true;
+      setButtonBusy(reconnectRoomButton, true, '重連中…');
       socket.emit('message', {
         type: 'room:reconnect',
         requestId: 'reconnect-room',
@@ -428,7 +459,10 @@
       if (!commandType) {
         return;
       }
+      pendingRequest = true;
       const details = commandDetails(commandType, target);
+      pendingActionButton = target;
+      setButtonBusy(target, true);
       socket.emit('message', {
         type: 'game:command',
         requestId: details.requestId,
@@ -442,17 +476,38 @@
   }
 
   socket.on('connect', () => {
-    updateStatus(`${roleLabel}已連線到 ${socket.nsp}。`);
+    pendingRequest = false;
+    updateStatus(`${roleLabel}已連線到房間傳輸層。`, 'success');
   });
 
   socket.on('disconnect', () => {
-    updateStatus(`${roleLabel}已中斷與房間傳輸層的連線。`);
+    pendingRequest = false;
+    setButtonBusy(joinRoomButton, false);
+    setButtonBusy(reconnectRoomButton, false);
+    setButtonBusy(pendingActionButton, false);
+    pendingActionButton = null;
+    updateStatus(`${roleLabel}已斷線，正在等待重連。`, 'offline');
   });
 
   socket.on('message', (envelope) => {
     if (envelope.type === 'room:state') {
-      updateStatus(`${roleLabel}已同步共享房間狀態。`);
+      pendingRequest = false;
+      setButtonBusy(joinRoomButton, false);
+      setButtonBusy(reconnectRoomButton, false);
+      setButtonBusy(pendingActionButton, false);
+      pendingActionButton = null;
+      updateStatus(`${roleLabel}已同步共享房間狀態。`, 'success');
       updateState(envelope.payload);
+      return;
+    }
+
+    if (envelope.type === 'error:rejected') {
+      pendingRequest = false;
+      setButtonBusy(joinRoomButton, false);
+      setButtonBusy(reconnectRoomButton, false);
+      setButtonBusy(pendingActionButton, false);
+      pendingActionButton = null;
+      updateStatus(`${envelope.payload?.message || '操作被拒絕。'}（${envelope.payload?.code || 'unknown'}）`, 'error');
       return;
     }
 
@@ -461,7 +516,11 @@
     }
 
     if (envelope.type === 'game:state:private') {
+      pendingRequest = false;
+      pendingActionButton = null;
       renderPrivateState(envelope.payload);
+      setButtonBusy(joinRoomButton, false);
+      setButtonBusy(reconnectRoomButton, false);
     }
 
     updateStatus(`${roleLabel}收到 ${envelope.type} 訊息。`);

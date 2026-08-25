@@ -23,6 +23,9 @@ test('Host shell loads the shared tabletop system and exposes accessible public 
   assert.match(html, /\/styles\/game-ui\.css/);
   assert.match(html, /class="ui-shell"/);
   assert.match(html, /data-current-action/);
+  assert.match(html, /data-host-current-action/);
+  assert.match(html, /山莊探索地圖/);
+  assert.match(html, /data-map-status/);
   assert.match(html, /aria-live="polite"/);
   assert.match(css, /min-width:\s*44px/);
 });
@@ -35,6 +38,8 @@ test('Player shell loads the shared tabletop system and exposes a mobile current
   assert.match(html, /class="ui-shell"/);
   assert.match(html, /data-current-action/);
   assert.match(html, /data-current-action-card/);
+  assert.match(html, /山莊探索地圖/);
+  assert.match(html, /open>/);
   assert.match(html, /aria-live="polite"/);
   assert.match(css, /min-width:\s*44px/);
 });

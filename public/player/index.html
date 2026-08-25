@@ -4,6 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>鬧鬼山莊：背叛 LAN 玩家</title>
+    <link rel="icon" href="data:,">
     <link rel="stylesheet" href="/styles/game-ui.css">
     <link rel="stylesheet" href="/player/styles.css">
   </head>
@@ -28,12 +29,18 @@
         <p data-movement>尚無可移動位置</p>
         <p data-actions aria-label="遊戲操作" class="action-area"></p>
       </section>
+      <section class="player-identity-bar" aria-label="玩家身份">
+        <span class="status-badge" data-connection-badge>連線中</span>
+        <span data-player-identity>尚未加入房間</span>
+        <span data-player-revision>REV —</span>
+      </section>
       <details class="paper-panel game-panel" aria-label="角色檔案">
         <summary>角色檔案</summary>
         <p data-character>尚未取得角色資料。</p>
       </details>
-      <details class="paper-panel game-panel" aria-label="公開房間地圖">
-        <summary>查看山莊地圖</summary>
+      <details class="paper-panel game-panel map-panel" aria-label="公開房間地圖" open>
+        <summary>山莊探索地圖</summary>
+        <p class="map-subtitle">公開版圖會隨伺服器狀態更新；其他玩家位置只顯示公開資訊。</p>
         <div class="room-map" data-map>尚未探索房間。</div>
       </details>
       <details class="state-details">

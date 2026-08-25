@@ -14,12 +14,19 @@ function loadHostApp() {
     '[data-pending]': { textContent: '' },
     '[data-combat]': { textContent: '' },
     '[data-haunt]': { textContent: '' },
+    '[data-host-current-action]': { textContent: '', innerHTML: '' },
     '[data-host-actions]': { textContent: '', innerHTML: '', addEventListener(event, handler) { listeners[event] = handler; } },
     '[data-public-log]': { textContent: '' },
     '[data-state]': { textContent: '' },
-    '[data-status]': { textContent: '' },
+    '[data-status]': { textContent: '', dataset: {} },
     '[data-room-target-count]': { value: '3' },
-    '[data-create-room]': { addEventListener(event, handler) { listeners[`create-${event}`] = handler; } },
+    '[data-create-room]': { textContent: '建立房間', dataset: {}, addEventListener(event, handler) { listeners[`create-${event}`] = handler; } },
+    '[data-room-code]': { textContent: '' },
+    '[data-room-status]': { textContent: '', dataset: {} },
+    '[data-room-progress]': { textContent: '' },
+    '[data-lobby-status]': { textContent: '' },
+    '[data-seats]': { textContent: '', innerHTML: '' },
+    '[data-copy-join]': { disabled: true, addEventListener() {} },
   };
   const handlers = {};
   const listeners = {};
@@ -73,6 +80,42 @@ test('Host UI 以 zh-TW 顯示公開 lobby state 的 joinUrl', () => {
     elements['[data-join-url]'].textContent,
     '玩家加入網址：http://192.168.50.24:3002/player',
   );
+});
+
+test('Host UI renders room code, progress, and connected lobby seats from room state', () => {
+  const { elements, handlers } = loadHostApp();
+
+  handlers.message({
+    type: 'room:state',
+    payload: {
+      roomCode: 'LAN',
+      targetPlayerCount: 3,
+      started: false,
+      joinUrl: 'http://192.168.50.24:3002/player',
+      players: [
+        { seat: 1, playerNumber: 1, characterId: 'professor-longfellow', connected: true },
+        { seat: 2, playerNumber: 2, characterId: 'brandon-jasperson', connected: false },
+      ],
+    },
+  });
+
+  assert.equal(elements['[data-room-code]'].textContent, 'LAN');
+  assert.equal(elements['[data-room-progress]'].textContent, '1 / 3 位玩家已連線');
+  assert.match(elements['[data-seats]'].innerHTML, /玩家 1/);
+  assert.match(elements['[data-seats]'].innerHTML, /可重連/);
+  assert.match(elements['[data-seats]'].innerHTML, /等待加入/);
+});
+
+test('Host UI preserves the current lobby and explains rejected commands', () => {
+  const { elements, handlers } = loadHostApp();
+
+  handlers.message({
+    type: 'error:rejected',
+    payload: { code: 'room-already-created', message: '房間已建立。' },
+  });
+
+  assert.equal(elements['[data-status]'].textContent, '房間已建立。（room-already-created）');
+  assert.equal(elements['[data-status]'].dataset.statusKind, 'error');
 });
 
 test('Host UI renders the public explored map from a game snapshot', () => {
@@ -178,4 +221,61 @@ test('Host UI renders pause controls and sends confirmed restart intent', () => 
       payload: { confirm: true },
     },
   }]);
+});
+
+test('Host UI explains whose exploration turn is active from public state', () => {
+  const { elements, handlers } = loadHostApp();
+
+  handlers.message({
+    type: 'game:state:public',
+    payload: {
+      turn: { phase: 'EXPLORATION', activePlayerNumber: 2, movementRemaining: 3 },
+      players: [{ playerNumber: 2, location: 'hallway' }],
+      map: { tiles: [], connections: [] },
+    },
+  });
+
+  assert.match(elements['[data-host-current-action]'].innerHTML, /data-host-step="turn"/);
+  assert.match(elements['[data-host-current-action]'].innerHTML, /探索階段/);
+  assert.match(elements['[data-host-current-action]'].innerHTML, /玩家 2/);
+  assert.match(elements['[data-host-current-action]'].innerHTML, /3 點移動力/);
+});
+
+test('Host UI elevates a public pending haunt roll as the next table action', () => {
+  const { elements, handlers } = loadHostApp();
+
+  handlers.message({
+    type: 'game:state:public',
+    payload: {
+      turn: {
+        phase: 'EXPLORATION',
+        activePlayerNumber: 1,
+        pendingInteraction: { type: 'haunt-roll', playerNumber: 1 },
+      },
+      players: [],
+      map: { tiles: [], connections: [] },
+    },
+  });
+
+  assert.match(elements['[data-host-current-action]'].innerHTML, /data-host-step="attention"/);
+  assert.match(elements['[data-host-current-action]'].innerHTML, /等待玩家 1 完成作祟檢定/);
+});
+
+test('Host UI explains pause and final outcome without private information', () => {
+  const { elements, handlers } = loadHostApp();
+
+  handlers.message({
+    type: 'game:state:public',
+    payload: {
+      turn: { phase: 'ENDED' },
+      pause: { active: false },
+      haunt: { outcome: { winner: 'survivors', reason: 'all-survivors-escape' } },
+      players: [],
+      map: { tiles: [], connections: [] },
+    },
+  });
+
+  assert.match(elements['[data-host-current-action]'].innerHTML, /data-host-step="ended"/);
+  assert.match(elements['[data-host-current-action]'].innerHTML, /倖存者勝利/);
+  assert.equal(elements['[data-host-current-action]'].innerHTML.includes('objective'), false);
 });

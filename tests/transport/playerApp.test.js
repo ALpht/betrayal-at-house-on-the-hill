@@ -23,15 +23,18 @@ function loadPlayerApp() {
     '[data-combat]': { textContent: '', innerHTML: '' },
     '[data-haunt]': { textContent: '', innerHTML: '' },
     '[data-state]': { textContent: '' },
-    '[data-status]': { textContent: '' },
+    '[data-status]': { textContent: '', dataset: {} },
     '[data-turn-summary]': { textContent: '' },
     '[data-current-action]': { textContent: '', innerHTML: '' },
     '[data-current-action-card]': { textContent: '', innerHTML: '' },
     '[data-character]': { textContent: '', innerHTML: '' },
     '[data-map]': { textContent: '', innerHTML: '' },
-    '[data-join-room]': { addEventListener(event, handler) { listeners[`join-${event}`] = handler; } },
+    '[data-join-room]': { textContent: '加入房間', dataset: {}, addEventListener(event, handler) { listeners[`join-${event}`] = handler; } },
     '[data-reconnect-token]': { value: 'player-token' },
-    '[data-reconnect-room]': { addEventListener(event, handler) { listeners[`reconnect-${event}`] = handler; } },
+    '[data-reconnect-room]': { textContent: '使用重連資訊', dataset: {}, addEventListener(event, handler) { listeners[`reconnect-${event}`] = handler; } },
+    '[data-connection-badge]': { textContent: '', dataset: {} },
+    '[data-player-identity]': { textContent: '' },
+    '[data-player-revision]': { textContent: '' },
   };
   const handlers = {};
   const emitted = [];
@@ -89,6 +92,58 @@ test('Player UI keeps room controls outside the live action card', () => {
 
   assert.notEqual(elements['[data-current-action-card]'].innerHTML, '');
   assert.equal(elements['[data-current-action]'].innerHTML, '');
+});
+
+test('Player UI renders identity and revision from its private snapshot', () => {
+  const { elements, handlers } = loadPlayerApp();
+
+  handlers.message({
+    type: 'game:state:private',
+    payload: {
+      revision: 12,
+      players: [{ playerNumber: 2, characterId: 'brandon-jasperson' }],
+      private: {
+        playerNumber: 2,
+        legalActions: [],
+        movement: { location: 'entrance', reachableMoves: [] },
+      },
+    },
+  });
+
+  assert.equal(elements['[data-player-identity]'].textContent, '玩家 2 · brandon-jasperson');
+  assert.equal(elements['[data-player-revision]'].textContent, 'REV 12');
+});
+
+test('Player UI keeps the game view and explains rejected commands', () => {
+  const { elements, handlers } = loadPlayerApp();
+
+  handlers.message({
+    type: 'error:rejected',
+    payload: { code: 'stale-revision', message: '遊戲狀態已更新，請重新查看。' },
+  });
+
+  assert.equal(elements['[data-status]'].textContent, '遊戲狀態已更新，請重新查看。（stale-revision）');
+  assert.equal(elements['[data-status]'].dataset.statusKind, 'error');
+});
+
+test('Player UI re-enables a rejected game action for a legal retry', () => {
+  const { elements, handlers, listeners } = loadPlayerApp();
+  const target = {
+    textContent: '結束回合',
+    dataset: { command: 'turn:pass' },
+    disabled: false,
+  };
+
+  listeners.click({ target });
+  assert.equal(target.disabled, true);
+  handlers.message({
+    type: 'error:rejected',
+    payload: { code: 'stale-revision', message: '遊戲狀態已更新，請重新查看。' },
+  });
+
+  assert.equal(target.disabled, false);
+  assert.equal(target.textContent, '結束回合');
+  assert.equal(elements['[data-status]'].dataset.statusKind, 'error');
 });
 
 test('Player UI exposes an intent-only end-turn action for the active player', () => {

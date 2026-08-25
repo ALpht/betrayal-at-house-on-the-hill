@@ -66,3 +66,26 @@
 button {
   margin: 0;
 }
+
+.player-identity-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+  align-items: center;
+  margin-top: 0.75rem;
+  color: var(--muted-moonlight);
+  font-size: 0.85rem;
+}
+
+.player-identity-bar [data-player-revision] {
+  margin-left: auto;
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  color: var(--old-paper);
+}
+
+@media (max-width: 420px) {
+  .player-identity-bar [data-player-revision] {
+    width: 100%;
+    margin-left: 0;
+  }
+}
